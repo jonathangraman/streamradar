@@ -19,13 +19,13 @@ export default async function handler(req,res){
  if(!/^[a-zA-Z0-9_-]+$/.test(key))return res.status(503).json({error:'Invalid sports configuration'});
  try{
  const get=async(path,params)=>{const url=new URL('https://www.thesportsdb.com/api/v1/json/'+key+'/'+path);for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);const response=await fetch(url,{signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('Upstream '+response.status);return response.json();};
- const leagues=await Promise.allSettled(['4391','4387'].map(id=>get('eventsnextleague.php',{id})));
- const games=leagues.flatMap(r=>r.status==='fulfilled'&&Array.isArray(r.value.events)?r.value.events.slice(0,5):[]);
+ const nfl=await get('eventsnextleague.php',{id:'4391'});const next=nfl.events?.[0];const leagues=await Promise.allSettled([next?.intRound&&next?.strSeason?get('eventsround.php',{id:'4391',r:next.intRound,s:next.strSeason}):Promise.resolve(nfl),get('eventsnextleague.php',{id:'4387'})]);
+ const games=leagues.flatMap(r=>r.status==='fulfilled'&&Array.isArray(r.value.events)?r.value.events.filter(e=>e.strLeague==='NFL'||r.value.events.indexOf(e)<5):[]);
  if(leagues.every(r=>r.status==='rejected'))return res.status(502).json({error:'Sports schedules unavailable'});
- const rows=[];let failed=leagues.filter(r=>r.status==='rejected').length;
+ const rows=games.filter(g=>g.strLeague==='NFL').map(g=>{const stamp=String(g.strTimestamp||'').replace(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})$/,'$1Z');const start=Date.parse(stamp);return Number.isFinite(start)&&/^\d+$/.test(String(g.idEvent))?{id:String(g.idEvent),title:g.strEvent,league:'NFL',provider:'unknown',region:'US',start:new Date(start).toISOString(),source:'https://www.thesportsdb.com/event/'+g.idEvent}:null;}).filter(Boolean);let failed=leagues.filter(r=>r.status==='rejected').length;
  for(let i=0;i<games.length;i+=3){const batch=await Promise.allSettled(games.slice(i,i+3).map(async game=>{if(!/^\d+$/.test(String(game.idEvent)))return [];const data=await get('lookuptv.php',{id:game.idEvent});if(data.tvevent===null)return [];if(!Array.isArray(data.tvevent))throw Error('Unexpected broadcast response');return data.tvevent.map(tv=>normalizeBroadcast({...game,...tv,strLeague:game.strLeague,strTimestamp:game.strTimestamp,strPostponed:game.strPostponed,strStatus:game.strStatus})).filter(Boolean);}));for(const result of batch){if(result.status==='fulfilled')rows.push(...result.value);else failed++;}}
  if(failed&&rows.length===0)return res.status(502).json({error:'Broadcast lookups incomplete'});
- const events=[...new Map(rows.map(e=>[e.id+':'+e.provider,e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
+ const events=[...new Map(rows.filter(e=>e.provider!=='unknown'||!rows.some(x=>x.id===e.id&&x.provider!=='unknown')).map(e=>[e.id+':'+e.provider,e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
  res.setHeader('Cache-Control','public, s-maxage=900, stale-while-revalidate=300');
  return res.status(200).json({events,source:'TheSportsDB',development:true,partial:failed>0});
  }catch{return res.status(502).json({error:'Sports feed unavailable'});}
