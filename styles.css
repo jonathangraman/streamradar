@@ -389,3 +389,27 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .sports-crew dt{font-size:.78rem;opacity:.72}
 .sports-crew dd{margin:0;font-size:.88rem;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
 @media(max-width:360px){.sports-detail-dialog{padding:12px}.sports-crew>div{grid-template-columns:76px minmax(0,1fr);gap:8px}}
+
+/* Personalization and calendar */
+#personal-settings{width:min(540px,calc(100% - 24px));max-height:88vh;max-height:88dvh;overflow:auto;border:1px solid #555;border-radius:16px;padding:16px;background:#171b24;color:#f5f5f5;box-sizing:border-box}
+#personal-settings::backdrop{background:rgba(0,0,0,.7)}
+#personal-settings h3{font-size:1rem;margin:16px 0 8px}
+.personal-check-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+.personal-check-grid label,.personal-default{display:flex;align-items:center;gap:7px;font-size:.84rem;line-height:1.3}
+.personal-check-grid input,.personal-default input{width:auto;flex:none;accent-color:#29965b}
+.personal-default{margin:14px 0}
+.favorite-options{max-height:235px;overflow:auto;padding:8px 0}
+#personal-settings .btn-main{width:100%;margin-top:8px}
+.personal-mode{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.personal-mode .svc{white-space:nowrap}
+.personal-mode .on,[data-favorites].on{background:#fff;color:#171b24}
+.calendar-standard-controls{display:contents}
+.calendar-standard-controls[hidden]{display:none}
+.personal-calendar-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(150,160,175,.22)}
+.personal-calendar-row img{width:36px;height:48px;object-fit:cover;border-radius:4px}
+.personal-calendar-row>div{min-width:0;flex:1}
+.personal-calendar-row .calendar-title{text-align:left;font-size:.9rem;font-weight:650}
+.personal-calendar-row p{font-size:.76rem;opacity:.8;margin:4px 0;overflow-wrap:anywhere}
+.personal-calendar-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;color:#c9a34d;font-size:1.15rem}
+.favorite-star{color:#c9a34d}
+@media(max-width:360px){.personal-check-grid{grid-template-columns:1fr}.favorite-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
