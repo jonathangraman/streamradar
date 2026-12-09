@@ -1,16 +1,19 @@
 // Development-only TheSportsDB adapter. Enable only on authorized preview environments.
-const channels={netflix:/^netflix$/i,prime:/^(amazon )?prime video$/i,peacock:/^peacock( premium)?$/i,paramount:/^paramount\s*(\+|plus)$/i,apple:/^apple tv(\+| plus)?$/i,max:/^(hbo max|max)$/i,disney:/^(disney\+|hulu)$/i,espn:/^espn(\+| plus)$/i,youtube:/^youtube( tv)?$/i,fox:/^fox one$/i};
+const channels={netflix:/^netflix$/i,prime:/^(amazon )?prime video$/i,peacock:/^peacock( premium)?$/i,paramount:/^paramount\s*(\+|plus)$/i,apple:/^apple tv(\+| plus)?$/i,max:/^(hbo max|max)$/i,disney:/^(disney\+|hulu)$/i,espn:/^espn(\+| plus)$/i,youtube:/^youtube( tv)?$/i,sundayticket:/^(nfl )?sunday ticket$/i,nflplus:/^nfl(\+| plus)$/i,fox:/^fox one$/i};
 export function normalizeBroadcast(row,now=Date.now()){
  const country=String(row.strCountry||'').trim();
  if(!/^(united states( of america)?|usa|us)$/i.test(country))return null;
- const provider=Object.keys(channels).find(k=>channels[k].test(String(row.strChannel||'').trim().replace(/\s+(US|USA)$/i,'')));
+ const network=String(row.strChannel||'').trim().replace(/\s+(US|USA)$/i,'');
+ const nfl=row.strLeague==='NFL';
+ const mapping=nfl?({CBS:['paramount','Regional · local CBS'],FOX:['fox','Regional · local FOX'],NBC:['peacock','National · NBC'],ESPN:['espn','Eligible ESPN plan'],ABC:['espn','Check ESPN plan'], 'NFL NETWORK':['nflplus','Phones/tablets · eligible plan']}[network.toUpperCase()]):null;
+ const provider=Object.keys(channels).find(k=>channels[k].test(network))||mapping?.[0];
  const league=String(row.strLeague||''),sport=String(row.strSport||'');
  const label=/^(NFL|NBA|WNBA|MLB|NHL|UFC|WWE|NASCAR)$/i.test(league)?league.toUpperCase():/formula 1/i.test(league)?'Formula 1':/college.*football|ncaa.*football/i.test(league)?'College football':/college.*basketball|ncaa.*basketball/i.test(league)?'College basketball':/soccer/i.test(sport)?'Soccer':/golf/i.test(sport)?'Golf':/tennis/i.test(sport)?'Tennis':null;
  const stamp=String(row.strTimestamp||row.strTimeStamp||'').replace(' ','T').replace(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})$/,'$1Z'); // SportsDB UTC date/time convention observed in sample.
  const start=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/i.test(stamp)?Date.parse(stamp):NaN;
  const id=String(row.idEvent||'');
- if(!provider||!label||!/^\d+$/.test(id)||!row.strEvent||!Number.isFinite(start)||start<now||(/cancel|postpon/i.test(row.strStatus||'')||row.strPostponed==='yes'))return null;
- return {id,title:String(row.strEvent),league:label,provider,region:'US',start:new Date(start).toISOString(),source:'https://www.thesportsdb.com/event/'+id};
+ if(!provider||!label||!/^\d+$/.test(id)||!row.strEvent||!Number.isFinite(start)||(start<now&&label!=='NFL')||(/cancel|postpon/i.test(row.strStatus||'')||row.strPostponed==='yes'))return null;
+ return {id,title:String(row.strEvent),league:label,provider,network,availability:mapping?.[1]||'',expected:!!mapping,region:'US',start:new Date(start).toISOString(),source:'https://www.thesportsdb.com/event/'+id};
 }
 export default async function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
@@ -25,6 +28,15 @@ export default async function handler(req,res){
  const rows=games.filter(g=>g.strLeague==='NFL').map(g=>{const stamp=String(g.strTimestamp||'').replace(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})$/,'$1Z');const start=Date.parse(stamp);return Number.isFinite(start)&&/^\d+$/.test(String(g.idEvent))?{id:String(g.idEvent),title:g.strEvent,league:'NFL',provider:'unknown',region:'US',start:new Date(start).toISOString(),source:'https://www.thesportsdb.com/event/'+g.idEvent}:null;}).filter(Boolean);let failed=leagues.filter(r=>r.status==='rejected').length;
  for(let i=0;i<games.length;i+=3){const batch=await Promise.allSettled(games.slice(i,i+3).map(async game=>{if(!/^\d+$/.test(String(game.idEvent)))return [];const data=await get('lookuptv.php',{id:game.idEvent});if(data.tvevent===null)return [];if(!Array.isArray(data.tvevent))throw Error('Unexpected broadcast response');return data.tvevent.map(tv=>normalizeBroadcast({...game,...tv,strLeague:game.strLeague,strTimestamp:game.strTimestamp,strPostponed:game.strPostponed,strStatus:game.strStatus})).filter(Boolean);}));for(const result of batch){if(result.status==='fulfilled')rows.push(...result.value);else failed++;}}
  if(failed&&rows.length===0)return res.status(502).json({error:'Broadcast lookups incomplete'});
+ for(const e of rows.filter(e=>e.provider==='unknown')){
+ if(rows.some(x=>x.id===e.id&&x.provider!=='unknown'))continue;
+ const game=games.find(g=>String(g.idEvent)===e.id);
+ if(!game||!/^\d+$/.test(String(game.intRound))||Number(game.intRound)<1||Number(game.intRound)>18||game.strCountry!=='United States'||game.strPostponed==='yes')continue;
+ const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',hourCycle:'h23',month:'numeric',day:'numeric'}).formatToParts(new Date(e.start)).map(p=>[p.type,p.value]));
+ const h=Number(parts.hour);if(parts.month==='12'&&['24','25','26'].includes(parts.day)||parts.month==='11'&&parts.weekday==='Thu'&&Number(parts.day)>=22&&Number(parts.day)<=28)continue;
+ const fallback=parts.weekday==='Sun'&&h===20?['peacock','NBC','Expected · national']:parts.weekday==='Mon'&&h===20?['espn','ESPN / ABC','Expected · check plan']:parts.weekday==='Thu'&&h===20?['prime','Prime Video','Expected · national']:null;
+ if(fallback)rows.push({...e,provider:fallback[0],network:fallback[1],availability:fallback[2],expected:true});
+ }
  const events=[...new Map(rows.filter(e=>e.provider!=='unknown'||!rows.some(x=>x.id===e.id&&x.provider!=='unknown')).map(e=>[e.id+':'+e.provider,e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
  res.setHeader('Cache-Control','public, s-maxage=900, stale-while-revalidate=300');
  return res.status(200).json({events,source:'TheSportsDB',development:true,partial:failed>0});
