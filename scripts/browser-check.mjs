@@ -11,6 +11,8 @@ const now=new Date(),day=offset=>{const d=new Date(now);d.setDate(d.getDate()+of
 const movie={id:1246049,type:'movie',title:'Dracula',original_language:'fr',release_date:'2025-07-30',genre_ids:[27],genres:[{id:27,name:'Horror'}],vote_average:7.3,runtime:130};
 const upcoming={id:2,type:'movie',title:'Upcoming Test Film',original_language:'en',release_date:day(-30),genre_ids:[18],genres:[{id:18,name:'Drama'}]};
 const show={id:42,type:'tv',name:'Review Series',title:'Review Series',original_language:'en',first_air_date:'2020-01-01',genre_ids:[18],genres:[{id:18,name:'Drama'}],networks:[{id:4330}],seasons:[{season_number:1,air_date:'2020-01-01',episode_count:2},{season_number:2,air_date:day(7),episode_count:2}],last_episode_to_air:{season_number:1,episode_number:2,air_date:day(-1)},next_episode_to_air:{season_number:2,episode_number:1,air_date:day(7),name:'New season'}};
+show.overview='A detective investigates a mysterious disappearance. '+('Each clue reveals a new connection in the town. ').repeat(12);
+show.credits={cast:[{id:77,name:'Test Actor',character:'Detective'}]};
 const batchShow={...show,id:43,name:'Full Season Series',title:'Full Season Series',seasons:[show.seasons[0],{...show.seasons[1],episode_count:3}]};
 const dates=id=>({results:[{iso_3166_1:'US',release_dates:[{type:3,release_date:'2025-01-01',note:''},{type:4,release_date:id===2?day(14):day(-10),note:'Paramount+'}]}]});
 const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{}),args:['--no-sandbox','--disable-gpu','--disable-dev-shm-usage']});
@@ -23,7 +25,9 @@ await context.route('**/api/tmdb?*',async route=>{
  else if(path==='/discover/tv')data={page:1,total_pages:1,results:[show,batchShow]};
  else if(path==='/search/movie')data={results:[movie]};
  else if(path==='/search/tv')data={results:[show]};
- else if(path.endsWith('/watch/providers'))data={results:{US:{flatrate:[{provider_id:2616,provider_name:'Paramount Plus Essential'}]}}};
+ else if(path.endsWith('/watch/providers'))data={results:{US:{link:'https://www.themoviedb.org/tv/42/watch',flatrate:[{provider_id:2616,provider_name:'Paramount Plus Essential',logo_path:'/uPWQPyF4nqwtfPNmGcFcenU57HG.png'}],rent:[{provider_id:2,provider_name:'Apple TV Store'}]}}};
+ else if(path==='/person/77')data={name:'Test Actor',known_for_department:'Acting',birthday:'1980-01-01',place_of_birth:'Texas',biography:'Test Actor is known for film and television. '+('This is a detailed sentence about their career. ').repeat(30)};
+ else if(path==='/person/77/combined_credits')data={cast:[{...show,media_type:'tv',character:'Detective',popularity:15},{...movie,media_type:'movie',character:'Count',popularity:40},...Array.from({length:30},(_,i)=>({id:100+i,title:'Other Film '+i,media_type:'movie',original_language:'en',release_date:'2018-01-01',character:'Guest',popularity:1}))]};
  else if(path.endsWith('/release_dates'))data=dates(Number(path.split('/')[2]));
  else if(path.startsWith('/tv/42/season/')){const season=Number(path.split('/').at(-1));data={episodes:season===1?[{episode_number:1,name:'Pilot',air_date:'2020-01-01'},{episode_number:2,name:'Second',air_date:day(-1)}]:[{episode_number:1,name:'New season',air_date:day(7)},{episode_number:2,name:'Week two',air_date:day(14)}]};}
  else if(path==='/tv/43/season/2')data={episodes:[1,2,3].map(episode_number=>({episode_number,name:'Chapter '+episode_number,air_date:day(7)}))};
@@ -44,6 +48,7 @@ await context.route('**/api/ratings?*',r=>{
 });
 await context.route('**/api/ai-picks*',r=>r.fulfill({json:{enabled:false}}));
 await context.route('**/auth/v1/settings',r=>r.fulfill({json:{external:{google:false}}}));
+await context.route('https://image.tmdb.org/**',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="92" height="92"><rect width="92" height="92" fill="#123456"/></svg>'}));
 const base=process.env.BASE_URL||'http://127.0.0.1:8766';
 const page=await context.newPage();await page.goto(base);
 await page.locator('#grid .card[data-key="tv:42"]').waitFor();
@@ -193,6 +198,41 @@ await deepLink.waitForTimeout(150);
 assert.equal(startupRequests.filter(p=>p?.startsWith('/discover/')||p?.startsWith('/watch/providers/')).length,0);
 console.log('PERF: Sports deep link issued zero Home discovery/provider requests');
 await deepLink.close();
+
+// Compact title and actor details, real provider logo paths, internal navigation.
+const detailPage=await context.newPage();await detailPage.goto(base+'/#detail/tv:42');
+await detailPage.locator('.title-heading h1').waitFor();await detailPage.locator('#detail-offers .provider-tile').first().waitFor();
+assert.match(await detailPage.locator('.title-heading .genres').innerText(),/Drama/);
+assert.match(await detailPage.locator('.summary-copy').innerText(),/A detective investigates/);
+assert.equal(await detailPage.locator('.summary-more').evaluate(el=>el.open),false);
+assert.equal(await detailPage.getByText('Open watch options',{exact:false}).count(),0);
+assert.equal(await detailPage.getByText('More title information',{exact:false}).count(),0);
+assert.equal(await detailPage.locator('#detail-offers img.provider-art').first().getAttribute('src'),'https://image.tmdb.org/t/p/w92/uPWQPyF4nqwtfPNmGcFcenU57HG.png');
+assert.match(await detailPage.locator('.title-next').innerText(),/S2 E1/);
+await detailPage.locator('.cast-card[data-id="77"]').click();
+await detailPage.locator('.compact-person h1').waitFor();
+assert.equal(await detailPage.locator('.actor-bio .summary-more').evaluate(el=>el.open),false);
+assert((await detailPage.locator('.actor-bio .summary-copy').innerText()).length<=310);
+assert.equal(await detailPage.locator('.actor-credit').count(),24);
+await detailPage.locator('#actor-more').click();assert.equal(await detailPage.locator('.actor-credit').count(),32);
+await detailPage.locator('#actor-media').selectOption('tv');assert.equal(await detailPage.locator('.actor-credit').count(),1);
+assert.match(await detailPage.locator('.actor-credit').innerText(),/Detective/);
+await detailPage.locator('#actor-media').selectOption('all');await detailPage.locator('#actor-search').fill('Dracula');assert.equal(await detailPage.locator('.actor-credit').count(),1);
+await detailPage.locator('#actor-search').fill('');await detailPage.locator('#actor-sort').selectOption('popular');assert.match(await detailPage.locator('.actor-credit').first().innerText(),/Dracula/);
+for(const width of [320,390,412,1365]){
+ await detailPage.setViewportSize({width,height:width<500?800:900});
+ assert.equal(await detailPage.locator('#actor-inner').evaluate(el=>el.scrollWidth>el.clientWidth+1),false,'Actor details overflow '+width);
+ assert((await detailPage.locator('.actor-credit img,.actor-credit-placeholder').first().boundingBox()).width<=44);
+ await detailPage.screenshot({path:'/tmp/streamradar-actor-'+width+'.png'});
+}
+await detailPage.locator('.actor-credit').first().click();await detailPage.locator('.title-heading h1').waitFor();assert.match(await detailPage.locator('.title-heading h1').innerText(),/Dracula/);
+for(const width of [320,390,412,1365]){
+ await detailPage.setViewportSize({width,height:width<500?800:900});
+ assert.equal(await detailPage.locator('#det-inner').evaluate(el=>el.scrollWidth>el.clientWidth+1),false,'Title details overflow '+width);
+ await detailPage.screenshot({path:'/tmp/streamradar-title-'+width+'.png'});
+}
+await detailPage.close();
+console.log('PASS: compact title synopsis, provider artwork, no competitor links, collapsed actor biography, filmography paging, search, sort, filters and responsive layouts.');
 
 assert.deepEqual(errors,[]);
 await page.screenshot({path:process.env.BROWSER_SCREENSHOT||'/tmp/streamradar-mobile-check.png',fullPage:true});
