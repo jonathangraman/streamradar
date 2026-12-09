@@ -33,7 +33,7 @@ export function lookupCoverage(zip,data=fixture,now=Date.now()){
 }
 export default function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
- if(process.env.VERCEL_ENV==='production'||process.env.SPORTSDB_DEV_ENABLED!=='1')return res.status(503).json({error:'Preview only'});
+ // Manual dated personal-use coverage; no automated third-party retrieval.
  try{
  const data=process.env.NFL_COVERAGE_JSON?JSON.parse(process.env.NFL_COVERAGE_JSON):fixture;
  const result=lookupCoverage(req.query.zip,data);
