@@ -29,3 +29,30 @@ test('separate cancellation scopes do not share a pending aborted fetch',async()
  await Promise.resolve();a.abort();resolveA({bad:true});await assert.rejects(first,{name:'AbortError'});
  assert.deepEqual(await second,{ok:true});
 });
+
+test('sports league fetches start concurrently before NFL response resolves',async()=>{
+ const {default:handler}=await import('../api/sports.js');
+ const original=globalThis.fetch,paths=[];let release;
+ const nflGate=new Promise(r=>{release=r;});
+ globalThis.fetch=async input=>{
+  const url=new URL(input);paths.push(url.hostname+url.pathname);
+  if(url.pathname.includes('/football/nfl/')){await nflGate;return {ok:true,json:async()=>({events:[]})};}
+  if(url.hostname==='api-web.nhle.com')return {ok:true,json:async()=>({gameWeek:[]})};
+  if(url.hostname==='statsapi.mlb.com')return {ok:true,json:async()=>({dates:[]})};
+  if(url.hostname==='cdn.nba.com')return {ok:true,json:async()=>({leagueSchedule:{gameDates:[]}})};
+  return {ok:true,json:async()=>({events:[]})};
+ };
+ let result,status;
+ const res={setHeader(){},status(code){status=code;return this;},json(data){result=data;return this;}};
+ try{
+  const running=handler({method:'GET'},res);
+  await Promise.resolve();
+  assert(paths.some(p=>p.includes('/football/nfl/')));
+  assert(paths.some(p=>p.startsWith('api-web.nhle.com')));
+  assert(paths.some(p=>p.startsWith('statsapi.mlb.com')));
+  assert.equal(paths.filter(p=>p.includes('/basketball/nba/scoreboard')).length,7);
+  assert(paths.some(p=>p.startsWith('cdn.nba.com')));
+  release();await running;assert.equal(status,200);assert.deepEqual(result.events,[]);
+  console.log('PERF: 10 independent league requests started before NFL completed');
+ }finally{release();globalThis.fetch=original;}
+});
