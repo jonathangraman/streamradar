@@ -370,3 +370,22 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .sports-match-card.sports-national{border-color:#b79a50;background:rgba(183,154,80,.075)}.sports-national-label{display:inline-block;margin-left:5px;padding:2px 6px;border:1px solid #b79a50;border-radius:999px;color:#e4c778;font-size:.65rem;font-weight:650}.sports-national .sports-card-top small{opacity:1}
 
 .sports-zip-form{flex:0 1 220px;min-width:160px;margin:0}.sports-zip-form label{display:flex;flex-direction:column;gap:5px;max-width:none!important}.sports-zip-controls{display:flex;gap:5px;align-items:center}.sports-zip-controls input{width:85px;min-width:0;padding:8px;border:1px solid #505b6b;border-radius:8px;background:transparent;color:inherit;font:inherit}.sports-zip-controls button{padding:7px 9px;border:1px solid #505b6b;border-radius:8px;background:transparent;color:inherit;cursor:pointer}.sports-zip-form small{display:block;font-size:.7rem;opacity:.75;margin-top:4px}
+
+/* Sports: compact streaming badges and aligned game detail dialog. */
+.sports-provider-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 8px 3px 5px;line-height:1.15}
+.sports-service-logo{display:block;flex:none;object-fit:contain;border-radius:7px;width:40px;height:40px}
+.sports-provider-pill .sports-service-logo{width:23px;height:23px;border-radius:5px}
+.sports-detail-dialog{padding:16px 18px 18px}
+.sports-detail-dialog .sports-dialog-matchup{margin:12px 0}
+.sports-detail-dialog .sports-dialog-matchup .sports-team img{width:56px;height:56px}
+.sports-game-time{font-size:.85rem;text-align:center;opacity:.8;margin:10px 0 14px}
+.sports-detail-dialog h3{font-size:.9rem;margin:16px 0 6px}
+.sports-watch-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid rgba(150,160,175,.25)}
+.sports-watch-text{display:grid;gap:3px;min-width:0;flex:1}
+.sports-watch-text strong{font-size:.9rem}
+.sports-watch-text small{font-size:.75rem;opacity:.75}
+.sports-crew{margin:0;border-top:1px solid rgba(150,160,175,.25);padding-top:6px}
+.sports-crew>div{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:baseline;gap:12px;padding:5px 0}
+.sports-crew dt{font-size:.78rem;opacity:.72}
+.sports-crew dd{margin:0;font-size:.88rem;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+@media(max-width:360px){.sports-detail-dialog{padding:12px}.sports-crew>div{grid-template-columns:76px minmax(0,1fr);gap:8px}}
