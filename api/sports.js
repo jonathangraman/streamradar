@@ -75,12 +75,13 @@ export default async function handler(req,res){
  const data=await response.json();
  const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
  for(const e of rows.filter(e=>e.provider==='unknown')){
- if(rows.some(x=>x.id===e.id&&x.provider!=='unknown'))continue;
  const g=nflGames.find(x=>String(x.idEvent)===e.id);if(!g)continue;
  const matches=(data.events||[]).flatMap(x=>x.competitions||[]).filter(c=>Math.abs(Date.parse(c.date)-Date.parse(e.start))<=3600000&&['home','away'].every(side=>{const team=c.competitors?.find(t=>t.homeAway===side)?.team;return team&&[team.displayName,team.name,team.shortDisplayName].some(n=>norm(n)===norm(side==='home'?g.strHomeTeam:g.strAwayTeam));}));
  if(matches.length!==1)continue;
- const c=matches[0];const networks=[...new Set([...(c.broadcast?[c.broadcast]:[]),...(c.broadcasts||[]).filter(x=>!x.market||x.market==='national').flatMap(x=>x.names||[]),...(c.geoBroadcasts||[]).filter(x=>!x.market?.type||x.market.type==='National').map(x=>x.media?.shortName)].filter(Boolean))];
- for(const network of networks){const mapped=normalizeBroadcast({...g,strChannel:network,strCountry:'United States'});if(mapped)rows.push({...mapped,broadcastSource:'ESPN'});}
+ const c=matches[0];const espnEventId=String(c.id||'');if(/^\d+$/.test(espnEventId))for(const x of rows.filter(x=>x.id===e.id))x.espnEventId=espnEventId;
+ if(rows.some(x=>x.id===e.id&&x.provider!=='unknown'))continue;
+ const networks=[...new Set([...(c.broadcast?[c.broadcast]:[]),...(c.broadcasts||[]).filter(x=>!x.market||x.market==='national').flatMap(x=>x.names||[]),...(c.geoBroadcasts||[]).filter(x=>!x.market?.type||x.market.type==='National').map(x=>x.media?.shortName)].filter(Boolean))];
+ for(const network of networks){const mapped=normalizeBroadcast({...g,strChannel:network,strCountry:'United States'});if(mapped)rows.push({...mapped,espnEventId,broadcastSource:'ESPN'});}
  }
  }
  }catch{failed++;}
