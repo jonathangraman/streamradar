@@ -1,0 +1,93 @@
+import {escapeHTML as esc} from './core.js';
+export const leagues=['NFL','NBA','WNBA','MLB','NHL','College football','College basketball','Soccer','UFC','Formula 1','NASCAR','WWE','Golf','Tennis'];
+export const providers={netflix:'Netflix',prime:'Prime Video',peacock:'Peacock',paramount:'Paramount+',apple:'Apple TV',max:'HBO Max',disney:'Disney/Hulu',espn:'ESPN',youtube:'YouTube',fox:'FOX One',nflplus:'NFL+',sundayticket:'NFL Sunday Ticket',leaguepass:'NBA League Pass',nbatv:'NBA TV',regional:'Regional TV',other:'Other broadcasts'};
+export function selectSports(events,{league='all',provider='all',now=Date.now()}={}){
+ return events.filter(e=>e&&typeof e.title==='string'&&leagues.includes(e.league)&&(Object.hasOwn(providers,e.provider)||e.provider==='unknown')&&e.region==='US'&&typeof e.source==='string'&&e.source.startsWith('https://')&&Number.isFinite(Date.parse(e.start))&&(e.league==='NFL'||Date.parse(e.start)>=now)&&(league==='all'||e.league===league)&&(provider==='all'||e.provider===provider)).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
+}
+const nflTeams={cardinals:'ari',falcons:'atl',ravens:'bal',bills:'buf',panthers:'car',bears:'chi',bengals:'cin',browns:'cle',cowboys:'dal',broncos:'den',lions:'det',packers:'gb',texans:'hou',colts:'ind',jaguars:'jax',chiefs:'kc',raiders:'lv',chargers:'lac',rams:'lar',dolphins:'mia',vikings:'min',patriots:'ne',saints:'no',giants:'nyg',jets:'nyj',eagles:'phi',steelers:'pit','49ers':'sf',seahawks:'sea',buccaneers:'tb',titans:'ten',commanders:'wsh'};
+const nbaTeams={hawks:'atl',celtics:'bos',nets:'bkn',hornets:'cha',bulls:'chi',cavaliers:'cle',mavericks:'dal',nuggets:'den',pistons:'det',warriors:'gs',rockets:'hou',pacers:'ind',clippers:'lac',lakers:'lal',grizzlies:'mem',heat:'mia',bucks:'mil',timberwolves:'min',pelicans:'no',knicks:'ny',thunder:'okc',magic:'orl','76ers':'phi',suns:'phx',blazers:'por',kings:'sac',spurs:'sa',raptors:'tor',jazz:'utah',wizards:'wsh'};
+const teamMarkup=(name,league,logo)=>{const code=(league==='NFL'?nflTeams:league==='NBA'?nbaTeams:{})[name.trim().split(/\s+/).pop().toLowerCase()];const url=code?'/api/team-logo?league='+league.toLowerCase()+'&team='+code:'';return '<span class="sports-team">'+(url?'<img loading="lazy" alt="" width="40" height="40" src="'+esc(url)+'">':'<span class="sports-team-fallback" aria-hidden="true">'+esc(name.slice(0,2).toUpperCase())+'</span>')+'<span>'+esc(name)+'</span></span>';};
+const matchup=e=>{const teams=e.title.split(/\s+vs\.?\s+/i);return teams.length===2?'<div class="sports-matchup">'+teamMarkup(teams[1],e.league,e.awayLogo)+'<span class="sports-versus">@</span>'+teamMarkup(teams[0],e.league,e.homeLogo)+'</div>':'<strong>'+esc(e.title)+'</strong>';};
+const providerLabel=e=>{const p=providers[e.provider]||(e.league==='NBA'?'Broadcast TBD':'Streaming TBD');const n=e.network||'';if(e.provider==='regional'||e.provider==='other')return n||p;return n&&n.toLowerCase()!==p.toLowerCase()&&!(/prime video/i.test(n)&&e.provider==='prime')?n.toUpperCase()+' / '+p:p;};
+// Provider artwork from the existing TMDB US watch-provider catalog. Unsupported services retain text.
+const serviceLogos={netflix:'rK1KljqmbvO9HQa1PBFLILWah72',prime:'gMZdpavHmxFNnLpMHwVxfqeux2g',apple:'v9SnyvYt0U3KGgBH3Sbh3z4yODe',disney:'5eZ872CghnHFLB1j8grszbrx0dx',paramount:'4N4BMd0Mm0kHAmF7RZgL5lW3cwc',peacock:'a1UIdq5BrkcAxnxcUhFsNbXnxeu',max:'skypuy7SXuugIQeYg0IglmzoKaS',fox:'4ZP1ns91pBkc90BOGmLBFKWeta1',youtube:'5Maob4o5w8oZnNeYpCDyVFD3M7X'};
+const logoMarkup=e=>{const slug=e.provider==='disney'&&/hulu/i.test(e.network||'')?'44uAnmSqvA4yBOdbPWN8YgQHjWm':e.provider==='youtube'&&/youtube tv/i.test(e.network||'')?'48bVXEIyCLSL9pZUQ7gB9ToyWto':serviceLogos[e.provider];return slug?'<img class="sports-service-logo" src="https://image.tmdb.org/t/p/w92/'+slug+'.png" alt="" loading="lazy" width="40" height="40">':'';};
+const isNational=e=>e.league==='NBA'&&typeof e.national==='boolean'?e.national&&e.provider!=='leaguepass'&&!e.delayed:e.league==='NFL'?['prime','peacock','espn','netflix'].includes(e.provider)&&!/regional/i.test(e.availability||''):e.league==='NBA'&&['prime','peacock','espn','nbatv'].includes(e.provider)&&!/regional/i.test(e.availability||'');
+const pills=rows=>{const labels=new Map();for(const e of rows){const label=providerLabel(e)+(e.delayed?' · Delayed':e.expected&&e.provider==='leaguepass'?' · Check availability':e.expected&&/Expected/i.test(e.availability||'')?' · Expected':'');if(!labels.has(label))labels.set(label,e);}return [...labels].map(([label,e])=>'<span class="sports-provider-pill">'+logoMarkup(e)+'<span>'+esc(label)+'</span></span>').join('');};
+
+// Apply only dated, explicit Sunday regional coverage. Never infer blackout from missing data.
+export function applyNflCoverage(events,coverage,now=Date.now()){
+ if(coverage?.status!=='available'||!Array.isArray(coverage.assignments)||!(Date.parse(coverage.expiresAt)>now))return events;
+ const groups=new Map();
+ for(const e of events){if(e.league!=='NFL')continue;if(!groups.has(e.id))groups.set(e.id,[]);groups.get(e.id).push(e);}
+ const replacements=new Map();
+ const network=e=>e.provider==='paramount'?'cbs':e.provider==='fox'?'fox':null;
+ for(const [id,rows] of groups){
+  const e=rows[0],stamp=Date.parse(e.start);
+  if(!Number.isFinite(stamp)||e.start.slice(0,10)!==coverage.date||rows.some(isNational))continue;
+  const hour=Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hourCycle:'h23'}).format(new Date(stamp)));
+  if(hour<13||hour>=17)continue;
+  const assignment=coverage.assignments.find(a=>['cbs','fox'].includes(a.network)&&(a.espnId&&rows.some(r=>r.espnEventId===a.espnId)));
+  if(assignment){
+   const provider=assignment.network==='cbs'?'paramount':'fox';
+   const station=[assignment.station,assignment.channel].filter(Boolean).join(' ');
+   const regional={...e,provider,network:assignment.network.toUpperCase(),watchUrl:'',availability:'Local market'+(station?' · '+station:'')+(coverage.preview?' · Preview data':'')+' · Check subscription',expected:false,nflLocal:true};
+   replacements.set(id,[regional,...rows.filter(x=>!network(x)&&!['unknown','sundayticket'].includes(x.provider)).map(x=>({...x,nflLocal:true}))]);
+   continue;
+  }
+  const networks=[...new Set(rows.map(network).filter(Boolean))];
+  // Only classify out-of-market when the schedule has an exact ESPN game ID.
+  if(networks.length!==1||coverage.complete?.[networks[0]]!==true||!rows.some(r=>r.espnEventId))continue;
+  const provider=networks[0]==='cbs'?'paramount':'fox';
+  const original=rows.find(x=>x.provider===provider);
+  if(!original||rows.some(x=>!network(x)&&!['unknown','sundayticket','nflplus'].includes(x.provider)))continue;
+  replacements.set(id,[{...original,provider:'sundayticket',network:'',watchUrl:'',availability:'Expected out of market · verify Sunday Ticket eligibility'+(coverage.preview?' · Preview data':''),expected:true,nflLocal:false}]);
+ }
+ return events.flatMap(e=>{if(e.league!=='NFL'||!replacements.has(e.id))return [e];const out=replacements.get(e.id);replacements.set(e.id,[]);return out;});
+}
+
+let cached, pending;
+async function schedule(){
+ if(cached&&Date.now()-cached.time<300000)return cached.events;
+ if(!pending)pending=fetch('/api/sports').then(r=>{if(!r.ok)throw Error('Schedule unavailable');return r.json();}).then(data=>{if(!Array.isArray(data.events))throw Error('Invalid schedule');cached={time:Date.now(),events:data.events};return data.events;}).finally(()=>pending=null);
+ return pending;
+}
+const sportsZipKey='sr_sports_zip';
+function readSportsZip(){try{const own=localStorage.getItem(sportsZipKey);const zip=own===null?JSON.parse(localStorage.getItem('sr_theater_zip')||'""'):JSON.parse(own);return typeof zip==='string'&&/^\d{5}$/.test(zip)?zip:'';}catch{return '';}}
+export async function renderSports(target,provider='all'){
+ const token=String(Number(target.dataset.sportsRun||0)+1);target.dataset.sportsRun=token;
+ target.innerHTML='<div class="sports-panel"><div class="filter-row"><label>League<select data-sport-league><option value="all">All leagues</option>'+leagues.map(l=>'<option>'+esc(l)+'</option>').join('')+'</select></label><label>Service<select data-sport-provider><option value="all">All services</option>'+Object.entries(providers).map(([id,name])=>'<option value="'+id+'">'+esc(name)+'</option>').join('')+'</select></label><form class="sports-zip-form"><label>ZIP code<span class="sports-zip-controls"><input name="zip" inputmode="numeric" autocomplete="postal-code" maxlength="5" pattern="[0-9]{5}" placeholder="Optional" aria-label="US ZIP code"><button type="submit">Save</button><button type="button" data-clear-zip aria-label="Clear ZIP code">×</button></span></label><label style="display:flex;flex-direction:row;align-items:center;gap:6px;justify-content:flex-start"><input style="width:auto;margin:0;accent-color:#29965b" type="checkbox" data-local-only disabled> Local only</label><small data-zip-status aria-live="polite"></small></form></div><div data-sport-results role="status">Loading sports…</div></div>';
+ const league=target.querySelector('[data-sport-league]'),svc=target.querySelector('[data-sport-provider]'),out=target.querySelector('[data-sport-results]');svc.value=Object.hasOwn(providers,provider)?provider:'all';
+ const zipForm=target.querySelector('.sports-zip-form'),zipInput=zipForm.elements.zip,zipStatus=zipForm.querySelector('[data-zip-status]');
+ zipInput.value=readSportsZip();
+ const localOnly=target.querySelector('[data-local-only]');let market=null,marketIds=new Set(),nflCoverage=null,lookupRun=0,refresh=()=>{};
+ const isLocal=e=>e.league==='NFL'?e.nflLocal===true:e.league==='NBA'&&market!==null&&(e.homeTeamId&&e.awayTeamId?(marketIds.has(e.homeTeamId)||marketIds.has(e.awayTeamId)):e.title.split(/\s+vs\.?\s+/i).some(t=>market.includes(t.trim().split(/\s+/).pop().toLowerCase())));
+ const showZip=async()=>{const run=++lookupRun,zip=zipInput.value;market=null;marketIds=new Set();nflCoverage=null;localOnly.checked=false;localOnly.disabled=true;refresh();zipStatus.textContent=zip?'Checking local markets…':'';if(!zip)return;
+  const get=async path=>{const r=await fetch(path+'?zip='+encodeURIComponent(zip));if(!r.ok)throw Error();return r.json();};
+  const [nba,nfl]=await Promise.allSettled([get('/api/nba-blackouts'),get('/api/nfl-coverage')]);
+  if(run!==lookupRun||zip!==zipInput.value)return;
+  const labels=[];
+  if(nba.status==='fulfilled'&&Array.isArray(nba.value.teams)){marketIds=new Set(nba.value.teams.map(t=>Number(t.teamId)));market=nba.value.teams.map(t=>String(t.name).toLowerCase());labels.push(market.length?nba.value.teams.map(t=>t.city+' '+String(t.name).replace(/^./,c=>c.toUpperCase())).join(', '):'No NBA local teams');}
+  else labels.push('NBA market unavailable');
+  if(nfl.status==='fulfilled'&&nfl.value.status==='available'){nflCoverage=nfl.value;labels.push('NFL: '+nflCoverage.market+(nflCoverage.preview?' (preview)':''));}
+  else labels.push('NFL coverage unavailable');
+  localOnly.disabled=market===null&&!nflCoverage;zipStatus.textContent=labels.join(' · ');refresh();
+ };
+ showZip();
+ const saveZip=zip=>{try{localStorage.setItem(sportsZipKey,JSON.stringify(zip));zipInput.value=zip;showZip();}catch{zipStatus.textContent='Could not save ZIP';}};
+ zipForm.addEventListener('submit',ev=>{ev.preventDefault();const zip=zipInput.value.trim();if(zip&&!/^\d{5}$/.test(zip)){zipInput.setCustomValidity('Enter a five-digit US ZIP code');zipInput.reportValidity();return;}saveZip(zip);});
+ zipInput.addEventListener('input',()=>{zipInput.setCustomValidity('');zipStatus.textContent='';});
+ zipForm.querySelector('[data-clear-zip]').addEventListener('click',()=>{zipInput.setCustomValidity('');saveZip('');});
+ try{const baseEvents=await schedule();if(target.dataset.sportsRun!==token)return;let events=applyNflCoverage(baseEvents,nflCoverage);
+ target.addEventListener('error',ev=>{const img=ev.target;if(img.tagName==='IMG'&&img.classList.contains('sports-service-logo')){img.remove();return;}if(img.tagName==='IMG'&&img.closest('.sports-team')){const fallback=document.createElement('span');fallback.className='sports-team-fallback';fallback.textContent=img.nextElementSibling?.textContent?.slice(0,2).toUpperCase()||'';img.replaceWith(fallback);}},true);
+ const dialog=document.createElement('dialog');dialog.className='sports-detail-dialog';dialog.setAttribute('aria-label','Game details');target.querySelector('.sports-panel').append(dialog);
+ const date=e=>new Date(e.start).toLocaleString(undefined,{weekday:'long',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
+ const watchLink=x=>{try{const u=new URL(x.watchUrl);if(u.protocol==='https:')return '<a href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer">Watch</a>';}catch{}return '';};
+ const crewMarkup=e=>{const crew=e.broadcastCrew;if(e.league!=='NFL'||!crew?.playByPlay||!crew?.analyst)return '';const fields=[['Play-by-play',crew.playByPlay],['Analyst',crew.analyst],['Sideline',Array.isArray(crew.reporters)?crew.reporters.join(', '):'']].filter(x=>x[1]);return '<h3>Broadcast crew</h3><dl class="sports-crew">'+fields.map(([label,value])=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>';};
+ const details=e=>{const matches=events.filter(x=>x.id===e.id&&!(isLocal(e)&&x.provider==='leaguepass'));dialog.innerHTML='<div class="sports-detail-head"><strong>'+esc(e.league)+'</strong><button type="button" data-close-sports aria-label="Close">×</button></div><div class="sports-dialog-matchup">'+matchup(e)+'</div><p class="sports-game-time">'+esc(date(e))+'</p><h3>Where to watch</h3>'+matches.map(x=>'<div class="sports-watch-row">'+logoMarkup(x)+'<div class="sports-watch-text"><strong>'+esc(providerLabel(x))+'</strong>'+(x.availability?'<small>'+esc(x.availability)+'</small>':'')+'</div>'+watchLink(x)+'</div>').join('')+crewMarkup(e)+(e.localOptions?.length?'<h3>Team streaming options</h3>'+e.localOptions.map(t=>'<div class="sports-detail-provider"><strong>'+esc(t.service)+'</strong><small>'+esc(t.team)+' · Local season option; game and ZIP restrictions apply</small></div>').join(''):'');dialog.querySelector('[data-close-sports]').onclick=()=>dialog.close();dialog.showModal();};
+ dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}});
+ out.addEventListener('click',e=>{const button=e.target.closest('[data-game-details]');if(button){const game=events.find(x=>x.id===button.dataset.gameDetails);if(game)details(game);}});
+ const render=()=>{events=applyNflCoverage(baseEvents,nflCoverage);const rows=selectSports(events,{league:league.value,provider:svc.value}).filter(e=>!localOnly.checked||isLocal(e)).filter(e=>!(isLocal(e)&&e.provider==='leaguepass'));const days=new Map();for(const e of rows){const day=new Date(e.start).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});if(!days.has(day))days.set(day,new Map());const games=days.get(day);const key=e.league+':'+e.id;if(!games.has(key))games.set(key,[]);games.get(key).push(e);}out.innerHTML=[...days].map(([day,games])=>'<section class="sports-day"><h3>'+esc(day)+'</h3><div class="sports-grid">'+[...games.values()].map(group=>{const e=group[0];const full=events.filter(x=>x.id===e.id);const display=group.filter(x=>!isLocal(e)||x.provider!=='regional'||!x.teamId||marketIds.has(x.teamId));return '<button type="button" class="sports-card sports-match-card'+(full.some(isNational)?' sports-national':isLocal(e)?' sports-local':'')+(isLocal(e)&&!full.some(isNational)?'" style="border-color:#29965b':'')+'" data-game-details="'+esc(e.id)+'"><span class="sports-card-top"><small>'+esc(e.league)+(full.some(isNational)?' <span class="sports-national-label">National'+(full.some(x=>isNational(x)&&!x.expected)?'':' · Expected')+'</span>':'')+(isLocal(e)?' <span style="color:#55bd83">Local market</span>':'')+'</small><strong>'+esc(new Date(e.start).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}))+'</strong></span>'+matchup(e)+'<span class="sports-pills">'+pills(display.length?display:group)+(isLocal(e)&&!full.some(isNational)?(e.localOptions||[]).filter(t=>market?.includes(t.team.split(/\s+/).pop().toLowerCase())).map(t=>'<span class="sports-provider-pill">'+esc(t.service)+' · Check availability</span>').join(''):'')+'</span></button>';}).join('')+'</div></section>').join('')||'<p>No upcoming games found.</p>';};
+ refresh=render;localOnly.addEventListener('change',render);league.addEventListener('change',render);svc.addEventListener('change',render);render();
+ }catch{out.textContent='Sports schedule unavailable.';}
+}
