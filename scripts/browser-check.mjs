@@ -13,6 +13,7 @@ const upcoming={id:2,type:'movie',title:'Upcoming Test Film',original_language:'
 const show={id:42,type:'tv',name:'Review Series',title:'Review Series',original_language:'en',first_air_date:'2020-01-01',genre_ids:[18],genres:[{id:18,name:'Drama'}],networks:[{id:4330}],seasons:[{season_number:1,air_date:'2020-01-01',episode_count:2},{season_number:2,air_date:day(7),episode_count:2}],last_episode_to_air:{season_number:1,episode_number:2,air_date:day(-1)},next_episode_to_air:{season_number:2,episode_number:1,air_date:day(7),name:'New season'}};
 show.overview='A detective investigates a mysterious disappearance. '+('Each clue reveals a new connection in the town. ').repeat(12);
 show.credits={cast:[{id:77,name:'Test Actor',character:'Detective'}]};
+const tonightShow={...show,id:44,title:'Tonight Test Series',name:'Tonight Test Series',last_episode_to_air:{season_number:2,episode_number:1,air_date:day(0),name:'Today episode'},next_episode_to_air:{season_number:2,episode_number:2,air_date:day(7),name:'Next week'}};
 const batchShow={...show,id:43,name:'Full Season Series',title:'Full Season Series',seasons:[show.seasons[0],{...show.seasons[1],episode_count:3}]};
 const dates=id=>({results:[{iso_3166_1:'US',release_dates:[{type:3,release_date:'2025-01-01',note:''},{type:4,release_date:id===2?day(14):day(-10),note:'Paramount+'}]}]});
 const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{}),args:['--no-sandbox','--disable-gpu','--disable-dev-shm-usage']});
@@ -22,19 +23,23 @@ await context.route('**/api/tmdb?*',async route=>{
  const q=new URL(route.request().url()).searchParams,path=q.get('path');let data={results:[]};
  if(path.startsWith('/watch/providers/'))data={results:[{provider_id:2616,provider_name:'Paramount Plus Essential'},{provider_id:8,provider_name:'Netflix'}]};
  else if(path==='/discover/movie')data={page:1,total_pages:1,results:q.get('release_date.gte')===day(0)?[upcoming]:[movie]};
- else if(path==='/discover/tv')data={page:1,total_pages:1,results:[show,batchShow]};
+ else if(path==='/discover/tv')data={page:1,total_pages:1,results:q.get('air_date.gte')===day(0)&&q.get('air_date.lte')===day(0)?[tonightShow]:[show,batchShow]};
+ else if(path.startsWith('/trending/tv/'))data={page:1,total_pages:1,results:[show,tonightShow,{...show,id:45,name:'Unavailable Trend',title:'Unavailable Trend'}]};
+ else if(path.startsWith('/trending/movie/'))data={page:1,total_pages:1,results:[movie]};
  else if(path==='/search/movie')data={results:[movie]};
  else if(path==='/search/tv')data={results:[show]};
+ else if(path==='/tv/45/watch/providers')data={results:{US:{}}};
  else if(path.endsWith('/watch/providers'))data={results:{US:{link:'https://www.themoviedb.org/tv/42/watch',flatrate:[{provider_id:2616,provider_name:'Paramount Plus Essential',logo_path:'/uPWQPyF4nqwtfPNmGcFcenU57HG.png'}],rent:[{provider_id:2,provider_name:'Apple TV Store'}]}}};
  else if(path==='/person/77')data={name:'Test Actor',known_for_department:'Acting',birthday:'1980-01-01',place_of_birth:'Texas',biography:'Test Actor is known for film and television. '+('This is a detailed sentence about their career. ').repeat(30)};
  else if(path==='/person/77/combined_credits')data={cast:[{...show,media_type:'tv',character:'Detective',popularity:15},{...movie,media_type:'movie',character:'Count',popularity:40},...Array.from({length:30},(_,i)=>({id:100+i,title:'Other Film '+i,media_type:'movie',original_language:'en',release_date:'2018-01-01',character:'Guest',popularity:1}))]};
  else if(path.endsWith('/release_dates'))data=dates(Number(path.split('/')[2]));
  else if(path.startsWith('/tv/42/season/')){const season=Number(path.split('/').at(-1));data={episodes:season===1?[{episode_number:1,name:'Pilot',air_date:'2020-01-01'},{episode_number:2,name:'Second',air_date:day(-1)}]:[{episode_number:1,name:'New season',air_date:day(7)},{episode_number:2,name:'Week two',air_date:day(14)}]};}
+ else if(path==='/tv/44/season/2')data={episodes:[{episode_number:1,name:'Today episode',air_date:day(0)},{episode_number:2,name:'Next week',air_date:day(7)}]};
  else if(path==='/tv/43/season/2')data={episodes:[1,2,3].map(episode_number=>({episode_number,name:'Chapter '+episode_number,air_date:day(7)}))};
  else if(path.startsWith('/movie/')){const id=Number(path.split('/')[2]);data={...(id===1246049?movie:id===2?upcoming:{id,type:'movie',title:'Other movie',original_language:'en',release_date:'2020-01-01'}),release_dates:dates(id)};}
  else if(path.startsWith('/tv/')){
   const id=Number(path.split('/')[2]);
-  data=id===42||id===43?{...(id===43?batchShow:show),external_ids:{imdb_id:'tt0944947'}}:{id,name:'Other series',original_language:'en',networks:[]};
+  data=id===44?tonightShow:id===45?{...show,id:45,name:'Unavailable Trend',title:'Unavailable Trend'}:id===42||id===43?{...(id===43?batchShow:show),external_ids:{imdb_id:'tt0944947'}}:{id,name:'Other series',original_language:'en',networks:[]};
  }
  await route.fulfill({json:data});
 });
@@ -233,6 +238,33 @@ for(const width of [320,390,412,1365]){
 }
 await detailPage.close();
 console.log('PASS: compact title synopsis, provider artwork, no competitor links, collapsed actor biography, filmography paging, search, sort, filters and responsive layouts.');
+
+// Trending and Tonight: verify availability and calendar date boundaries.
+const trendPage=await context.newPage(),trendRequests=[];
+trendPage.on('request',r=>{if(r.url().includes('/api/tmdb?'))trendRequests.push(new URL(r.url()).searchParams.get('path'));});
+await trendPage.goto(base);
+await trendPage.locator('#kind').selectOption('tv');
+await trendPage.locator('#when').selectOption('trend-day');
+await trendPage.locator('#grid .card[data-key="tv:44"]').waitFor();
+assert.equal(await trendPage.locator('#grid .card[data-key="tv:45"]').count(),0);
+assert(trendRequests.includes('/trending/tv/day'));
+await trendPage.locator('#when').selectOption('trend-week');
+await trendPage.getByText(/trending titles · This week/).waitFor();
+assert(trendRequests.includes('/trending/tv/week'));
+await trendPage.locator('#svcs [data-service="netflix"]').click();
+await trendPage.getByText('No trending titles match these filters.',{exact:false}).waitFor();
+await trendPage.locator('#v-home [data-action="tonight"]').click();
+await trendPage.locator('#calendar-personal .personal-calendar-row').filter({hasText:'Tonight Test Series'}).waitFor();
+assert.match(await trendPage.locator('#personal-calendar-list').innerText(),/Today episode/);
+assert.doesNotMatch(await trendPage.locator('#personal-calendar-list').innerText(),/Next week/);
+assert.equal(await trendPage.locator('#calendar-month').isVisible(),false);
+assert.equal(await trendPage.locator('[data-game-id="nhl-test-dal"]').count(),0);
+for(const width of [320,390,412,1365]){
+ await trendPage.setViewportSize({width,height:width<500?800:900});
+ assert.equal(await trendPage.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+}
+await trendPage.close();
+console.log('PASS: daily/weekly trending, subscription verification, Tonight shortcut, today-only episodes and responsive layouts.');
 
 assert.deepEqual(errors,[]);
 await page.screenshot({path:process.env.BROWSER_SCREENSHOT||'/tmp/streamradar-mobile-check.png',fullPage:true});
