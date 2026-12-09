@@ -13,5 +13,5 @@ export function normalizePostal(data){
 export default async function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
  const zip=req.query.zip;if(typeof zip!=='string'||!/^\d{5}$/.test(zip))return res.status(400).json({error:'Invalid ZIP'});
- try{const r=await fetch('https://api-web.nhle.com/v1/postal-lookup/'+zip,{signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error('Upstream '+r.status);const data=await r.json();const teams=normalizePostal(data);res.setHeader('Cache-Control','private, max-age=3600');return res.status(200).json({zip,teams,status:teams.length?'available':'unknown',...(process.env.VERCEL_ENV!=='production'?{sample:data}: {})});}catch(e){return res.status(502).json({error:'NHL market unavailable',reason:String(e.message).slice(0,100)});}
+ try{const r=await fetch('https://api-web.nhle.com/v1/postal-lookup/'+zip,{signal:AbortSignal.timeout(6000)});if(!r.ok)throw Error('Upstream '+r.status);const data=await r.json();const teams=normalizePostal(data);res.setHeader('Cache-Control','private, max-age=3600');return res.status(200).json({zip,teams,status:teams.length?'available':'unknown'});}catch(e){return res.status(502).json({error:'NHL market unavailable',reason:String(e.message).slice(0,100)});}
 }
