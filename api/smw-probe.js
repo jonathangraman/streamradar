@@ -1,5 +1,0 @@
-export default async function handler(req,res){
- if(req.method!=='GET'||process.env.VERCEL_ENV==='production'||process.env.SPORTSDB_DEV_ENABLED!=='1'||Date.now()>Date.parse('2026-12-12T00:00:00Z'))return res.status(404).end();
- const get=async path=>{try{const r=await fetch('https://www.sportsmediawatch.com'+path,{signal:AbortSignal.timeout(6000)});return {status:r.status,body:r.ok?await r.text():''};}catch{return {status:0,body:''};}};
- const [p,robots]=await Promise.all([get('/tv-schedules/nba-tv-schedule/'),get('/robots.txt')]);const h=p.body;const i=h.indexOf('smw-cards-daycard-item');const j=h.indexOf('MavsTV+');const k=h.indexOf('Saturday, December 12');res.json({status:p.status,first:h.slice(Math.max(0,i-700),i+8500),mavs:h.slice(Math.max(0,j-3000),j+500),date:h.slice(Math.max(0,k-400),k+300),robots:robots.body.slice(0,4000),robotsStatus:robots.status,termsLinks:[...new Set((h.match(/href="[^"]*(?:terms|privacy|contact)[^"]*"/gi)||[]))].slice(0,30)});
-}
