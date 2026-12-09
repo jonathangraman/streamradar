@@ -17,6 +17,38 @@ export function normalizeBroadcast(row,now=Date.now()){
  if(!provider||!label||!/^\d+$/.test(id)||!row.strEvent||!Number.isFinite(start)||(start<now&&label!=='NFL')||(/cancel|postpon/i.test(row.strStatus||'')||row.strPostponed==='yes'))return null;
  return {id,title:String(row.strEvent),league:label,provider,network,availability:mapping?.[1]||'',expected:!!mapping,region:'US',start:new Date(start).toISOString(),source:'https://www.thesportsdb.com/event/'+id};
 }
+
+// Official NBA public schedule schema, preview only. Do not bypass upstream access restrictions.
+export function normalizeNbaSchedule(data,now=Date.now(),end=now+7*86400000){
+ if(!Array.isArray(data?.leagueSchedule?.gameDates))throw Error('Invalid official NBA schedule');
+ const out=[];
+ const national={'NBA TV':'nbatv','ESPN':'espn','ESPN2':'espn','ESPN+':'espn','ABC':'espn','NBC':'peacock','NBC/PEACOCK':'peacock','PEACOCK':'peacock','NBC SPORTS NETWORK':'peacock','NBCSN':'peacock','PRIME VIDEO':'prime','AMAZON PRIME VIDEO':'prime','AMAZON PRIME':'prime','NBA LEAGUE PASS':'leaguepass','LEAGUE PASS':'leaguepass'};
+ for(const day of data.leagueSchedule.gameDates)for(const g of day.games||[]){
+  const start=Date.parse(g.gameDateTimeUTC),home=g.homeTeam,away=g.awayTeam;
+  if(!Number.isFinite(start)||start<now||start>=end||g.gameStatus!==1||g.postponedStatus&&g.postponedStatus!=='N'||!/^\d+$/.test(String(g.gameId))||!home?.teamName||!away?.teamName||!home.teamId||!away.teamId)continue;
+  const name=t=>[t.teamCity,t.teamName].filter(Boolean).join(' ');
+  const base={id:'nba-official-'+g.gameId,title:name(home)+' vs '+name(away),league:'NBA',region:'US',start:new Date(start).toISOString(),source:'https://www.nba.com/game/'+g.gameId,broadcastSource:'NBA',homeTeamId:home.teamId,awayTeamId:away.teamId,localOptions:[]};
+  const gameRows=[];
+  for(const scope of ['national','home','away'])for(const media of ['Tv','Ott']){
+   for(const b of g.broadcasters?.[scope+media+'Broadcasters']||[]){
+    if(Number(b.regionId)!==1)continue;
+    const network=String(b.broadcasterDisplay||b.broadcasterAbbreviation||'').trim();
+    if(!network||/^(TBD|TBA|NONE)$/i.test(network))continue;
+    const provider=scope==='national'?(national[network.toUpperCase()]||national[String(b.broadcasterAbbreviation||'').toUpperCase()]||'other'):'regional';
+    const team=scope==='home'?home:scope==='away'?away:null;
+    const teamId=team?(Number(b.broadcasterTeamId)>0?Number(b.broadcasterTeamId):team.teamId):null;
+    let watchUrl='';try{const u=new URL(b.broadcasterVideoLink);if(u.protocol==='https:')watchUrl=u.href;}catch{}
+    const delayed=!!String(b.tapeDelayComments||'').trim();
+    gameRows.push({...base,provider,network,watchUrl,scope,teamId,broadcastTeam:team?name(team):'',national:scope==='national',delayed,expected:false,availability:delayed?'Delayed broadcast':scope!=='national'?'Regional · '+name(team)+' · market restrictions apply':provider==='leaguepass'?'Out of market · blackouts apply':'National · check subscription'});
+   }
+  }
+  const nationalExclusive=gameRows.some(x=>x.national&&!['nbatv','leaguepass'].includes(x.provider));
+  if(!nationalExclusive&&!gameRows.some(x=>x.provider==='leaguepass')&&gameRows.some(x=>x.provider==='regional'||x.provider==='nbatv')&&gameRows.some(x=>!x.delayed))gameRows.push({...base,provider:'leaguepass',availability:'Expected out of market · blackouts apply',expected:true});
+  out.push(...(gameRows.length?gameRows:[{...base,provider:'unknown',availability:'Broadcast assignment not yet published'}]));
+ }
+ return out;
+}
+
 export default async function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
  if(process.env.VERCEL_ENV==='production'||process.env.SPORTSDB_DEV_ENABLED!=='1')return res.status(503).json({error:'Sports development feed disabled'});
@@ -62,6 +94,8 @@ export default async function handler(req,res){
  // NBA: daily ESPN schedules, independent of NFL round and per-event API limits.
  const dayFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
  const nbaDays=Array.from({length:7},(_,i)=>dayFormat.format(new Date(Date.now()+i*86400000)).replace(/-/g,''));
+ let officialRows=[],nbaOfficialStatus='unavailable';
+ try{const response=await fetch('https://cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json',{signal:AbortSignal.timeout(6000)});if(!response.ok)throw Error('NBA upstream '+response.status);officialRows=normalizeNbaSchedule(await response.json());nbaOfficialStatus=officialRows.length?'available':'empty';}catch(e){nbaOfficialStatus=String(e.message||'unavailable').slice(0,100);}
  const nbaResults=await Promise.allSettled(nbaDays.map(async day=>{
  const url=new URL('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard');url.searchParams.set('dates',day);
  const response=await fetch(url,{signal:AbortSignal.timeout(6000)});if(!response.ok)throw Error('NBA schedule unavailable');const data=await response.json();if(!Array.isArray(data.events))throw Error('Invalid NBA schedule');
@@ -79,9 +113,16 @@ export default async function handler(req,res){
  if(!mapped.length)return [{...base,provider:'unknown',availability:'Check NBA League Pass · eligibility unconfirmed'}];
  return mapped;
  });}));
- for(const result of nbaResults){if(result.status==='fulfilled')rows.push(...result.value);else failed++;}
- const events=[...new Map(rows.filter(e=>e.provider!=='unknown'||!rows.some(x=>x.id===e.id&&x.provider!=='unknown')).map(e=>[e.id+':'+e.provider+(['regional','other'].includes(e.provider)?':'+e.network:''),e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
+ const espnRows=nbaResults.flatMap(r=>r.status==='fulfilled'?r.value:[]);
+ for(const result of nbaResults)if(result.status==='rejected')failed++;
+ const gameKey=e=>e.title.split(/\s+vs\.?\s+/i).map(t=>t.trim().split(/\s+/).pop().toLowerCase()).join(':');
+ const matches=(a,b)=>gameKey(a)===gameKey(b)&&Math.abs(Date.parse(a.start)-Date.parse(b.start))<=3600000;
+ const confirmed=officialRows.filter(e=>e.provider!=='unknown');
+ rows.push(...confirmed);
+ rows.push(...espnRows.filter(e=>!confirmed.some(o=>matches(o,e))));
+ rows.push(...officialRows.filter(e=>e.provider==='unknown'&&!espnRows.some(o=>matches(o,e))));
+ const events=[...new Map(rows.filter(e=>e.provider!=='unknown'||!rows.some(x=>x.id===e.id&&x.provider!=='unknown')).map(e=>[e.id+':'+e.provider+(['regional','other'].includes(e.provider)||e.broadcastSource==='NBA'?':'+(e.network||'')+':'+(e.teamId||''):''),e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
  res.setHeader('Cache-Control','public, s-maxage=900, stale-while-revalidate=300');
- return res.status(200).json({events,source:'TheSportsDB',development:true,partial:failed>0});
+ return res.status(200).json({events,source:'TheSportsDB / ESPN / NBA',nbaOfficialStatus,development:true,partial:failed>0});
  }catch{return res.status(502).json({error:'Sports feed unavailable'});}
 }
