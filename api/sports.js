@@ -1,3 +1,4 @@
+import {loadNhl,loadMlb} from '../lib/nhl-mlb.js';
 import {nflBroadcastCrew} from '../lib/nfl-broadcast-crew.js';
 // NBA 2026-27 local viewing guide supplied by user, dated 2026-11-24. Season reference, not game-level confirmation.
 const nbaLocal2026={"hawks":"Prime Video","celtics":"NBC Sports Boston add-on to Peacock","nets":"YES Network on DAZN","hornets":"DAZN","bulls":"Chicago Sports Network App","cavaliers":"DAZN","pistons":"DAZN","pacers":"DAZN","heat":"Local10+ Platinum","bucks":"Bucks+","knicks":"MSG Network on DAZN","magic":"DAZN","76ers":"NBC Sports Philadelphia add-on to Peacock","raptors":"Sportsnet+ / TSN+ (Canada)","wizards":"Monumental+","mavericks":"MavsTV+","nuggets":"Altitude+","warriors":"NBC Sports Bay Area add-on to Peacock","rockets":"SCHN+","clippers":"ClipperVision","lakers":"Spectrum SportsNet+","grizzlies":"DAZN","timberwolves":"DAZN","pelicans":"Pelicans+","thunder":"Thunder+","suns":"Suns+","blazers":"BlazerVision","kings":"Kings+ / NBC Sports California on Peacock","spurs":"DAZN","jazz":"Jazz+ / SEG+"};
@@ -111,8 +112,11 @@ export default async function handler(req,res){
  rows.push(...confirmed);
  rows.push(...espnRows.filter(e=>!confirmed.some(o=>matches(o,e))));
  rows.push(...officialRows.filter(e=>e.provider==='unknown'&&!espnRows.some(o=>matches(o,e))));
- const events=[...new Map(rows.filter(e=>e.provider!=='unknown'||!rows.some(x=>x.id===e.id&&x.provider!=='unknown')).map(e=>[e.id+':'+e.provider+(['regional','other'].includes(e.provider)||e.broadcastSource==='NBA'?':'+(e.network||'')+':'+(e.teamId||''):''),e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
+ const otherLeagues=await Promise.allSettled([loadNhl(),loadMlb()]);
+ const leagueStatus={};
+ for(const [i,r] of otherLeagues.entries()){const name=['NHL','MLB'][i];leagueStatus[name]=r.status==='fulfilled'?{status:'available',games:new Set(r.value.map(e=>e.id)).size}:{status:'unavailable',reason:String(r.reason?.message||'Upstream unavailable').slice(0,100)};if(r.status==='fulfilled')rows.push(...r.value);else failed++;}
+ const events=[...new Map(rows.filter(e=>e.provider!=='unknown'||!rows.some(x=>x.id===e.id&&x.provider!=='unknown')).map(e=>[e.id+':'+e.provider+(['regional','other'].includes(e.provider)||['NBA','NHL','MLB'].includes(e.broadcastSource)?':'+(e.network||'')+':'+(e.teamId||e.broadcastTeam||''):''),e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
  res.setHeader('Cache-Control','public, s-maxage=900, stale-while-revalidate=300');
- return res.status(200).json({events:events.map(e=>{const broadcastCrew=nflBroadcastCrew(e);return broadcastCrew?{...e,broadcastCrew}:e;}),source:'ESPN / NBA',nbaOfficialStatus,nbaSnapshotUsed:officialRows.some(e=>e.broadcastSource==='NBA snapshot'),personalUse:true,partial:failed>0});
+ return res.status(200).json({events:events.map(e=>{const broadcastCrew=nflBroadcastCrew(e);return broadcastCrew?{...e,broadcastCrew}:e;}),source:'ESPN / NBA / NHL / MLB',leagueStatus,nbaOfficialStatus,nbaSnapshotUsed:officialRows.some(e=>e.broadcastSource==='NBA snapshot'),personalUse:true,partial:failed>0});
  }catch{return res.status(502).json({error:'Sports feed unavailable'});}
 }
