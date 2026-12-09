@@ -58,18 +58,12 @@ export default async function handler(req,res){
  try{
  const rows=[];let failed=0;
  try{
- const eastern=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
- const day=new Date(eastern+'T12:00:00Z');
- const offset=(day.getUTCDay()+5)%7; // Tuesday through Monday
- day.setUTCDate(day.getUTCDate()-offset);
- const first=day.toISOString().slice(0,10).replace(/-/g,'');
- day.setUTCDate(day.getUTCDate()+6);
- const last=day.toISOString().slice(0,10).replace(/-/g,'');
- const url=new URL('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard');
- url.searchParams.set('dates',first+'-'+last);url.searchParams.set('limit','100');
- const response=await fetch(url,{signal:AbortSignal.timeout(8000)});
- if(!response.ok)throw Error('NFL schedule unavailable');
- const data=await response.json();if(!Array.isArray(data.events))throw Error('Invalid NFL schedule');
+ const fetchScoreboard=async params=>{const url=new URL('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard');for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);const response=await fetch(url,{signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('NFL schedule unavailable');const data=await response.json();if(!Array.isArray(data.events))throw Error('Invalid NFL schedule');return data;};
+ const current=await fetchScoreboard({});
+ const season=current.leagues?.[0]?.season?.year||current.season?.year;
+ const week=current.week?.number||current.leagues?.[0]?.calendar?.find(x=>x.entries?.some(y=>Date.parse(y.startDate)<=Date.now()&&Date.parse(y.endDate)>=Date.now()))?.entries?.find(y=>Date.parse(y.startDate)<=Date.now()&&Date.parse(y.endDate)>=Date.now())?.value;
+ const seasonType=current.season?.type||current.leagues?.[0]?.season?.type?.type||2;
+ const data=season&&week?await fetchScoreboard({dates:String(season),week:String(week),seasontype:String(seasonType)}).catch(()=>current):current;
  for(const event of data.events){
  const c=event.competitions?.[0],home=c?.competitors?.find(t=>t.homeAway==='home')?.team,away=c?.competitors?.find(t=>t.homeAway==='away')?.team;
  const id=String(event.id||''),start=Date.parse(c?.date||event.date);
