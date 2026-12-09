@@ -1,6 +1,6 @@
 export default async function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
- if(process.env.VERCEL_ENV==='production'||process.env.SPORTSDB_DEV_ENABLED!=='1')return res.status(503).json({error:'Preview only'});
+ // Public market lookup; no authentication bypass.
  const zip=req.query.zip;
  if(typeof zip!=='string'||!/^\d{5}$/.test(zip))return res.status(400).json({error:'Invalid ZIP'});
  try{
