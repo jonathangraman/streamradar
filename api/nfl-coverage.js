@@ -5,8 +5,8 @@ const fixture={
   date:'2026-12-13',expiresAt:'2026-12-14T05:00:00Z',preview:true,
   zipToDma:{'75025':'623','75093':'623','75034':'623','75020':'657','75090':'657'},
   markets:{'623':{name:'Dallas–Fort Worth',complete:{cbs:true,fox:true},
-    cbs:[{matchup:'commanders:texans'}],
-    fox:[{matchup:'bengals:chiefs'},{matchup:'49ers:rams'}]}}
+    cbs:[['401873113','','']],
+    fox:[['401873119','',''],['401873120','','']]}}
 };
 // Config shape: {date,expiresAt,zipToDma,markets:{[dma]:{name,complete:{cbs,fox},
 // cbs:[[espnEventId,station,channel]],fox:[[espnEventId,station,channel]]}}.
@@ -24,7 +24,6 @@ export function lookupCoverage(zip,data=fixture,now=Date.now()){
   const entries=Array.isArray(market[network])?market[network]:[];
   const valid=entries.flatMap(x=>{
    if(Array.isArray(x)&&/^\d+$/.test(String(x[0]))&&typeof x[1]==='string'&&typeof x[2]==='string')return [{network,espnId:String(x[0]),station:x[1].slice(0,32),channel:x[2].slice(0,12)}];
-   if(data===fixture&&typeof x?.matchup==='string')return [{network,matchup:x.matchup}];
    return [];
   });
   complete[network]=market.complete?.[network]===true&&valid.length>0&&valid.length===entries.length;
