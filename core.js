@@ -75,7 +75,7 @@ export const originalNetworks={apple:'2552',netflix:'213',prime:'1024',disney:'2
 // Network affiliations identify series; movie premieres need separate release evidence.
 export const originalsOnlyServices=Object.keys(originalNetworks);
 export const originalMovieServices=originalsOnlyServices;
-export function originalServices(service){return service==='all'?originalsOnlyServices:[service];}
+export function originalServices(service){return Array.isArray(service)?service.filter(id=>originalsOnlyServices.includes(id)):service==='all'?originalsOnlyServices:[service];}
 export function matchesOriginalSeries(item,service){return originalServices(service).some(id=>isOriginalSeries(item,id));}
 const movieOriginalEvidence={
  netflix:{host:/^(?:www\.)?netflix\.com$/,name:/\bnetflix\b/i},
@@ -148,7 +148,7 @@ export function isOriginalMovie(item,service){
   return !dated.some(r=>r.release_date.slice(0,10)<first&&(r.type===3||r.type===5||r.type===6||(r.type===2&&r.release_date.slice(0,10)<shiftedDate(first,-31))));
 }
 export function shiftedDate(now,days){const d=new Date(now+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
-export function catalogQuery({type='movie',service='all',when='now',network='all',kind='all',genre='all',page=1,ids=[],scope='originals',reality='exclude'},now=today()){
+export function catalogQuery({type='movie',service='all',when='now',network='all',kind='all',genre='all',page=1,ids=[],scope='originals',reality='exclude',personalServices=[]},now=today()){
   const params=new URLSearchParams({language:'en-US',with_original_language:'en',page});
   if(service==='theaters'){
     params.set('region','US');params.set('with_release_type','2|3');
@@ -160,7 +160,7 @@ export function catalogQuery({type='movie',service='all',when='now',network='all
     const field=type==='tv'?'first_air_date':'primary_release_date';
     params.set(field+'.gte',shiftedDate(now,1));params.set(field+'.lte',shiftedDate(now,90));params.set('sort_by',field+'.asc');
     // Original-production affiliations are not promised streaming arrival dates.
-    if(scope==='originals'&&service!=='all'){
+    if(scope==='originals'&&!['all','mine'].includes(service)){
       if(type==='tv'&&originalNetworks[service])params.set('with_networks',originalNetworks[service]);
       else if(type==='movie'&&service==='netflix')params.set('sort_by','popularity.desc');
       else if(type==='movie'&&service==='apple')params.set('with_companies','194232');
@@ -173,7 +173,7 @@ export function catalogQuery({type='movie',service='all',when='now',network='all
     if(service==='max'&&type==='tv'&&networkIds[network])params.set('with_networks',networkIds[network]);
   }
   if(type==='tv'&&service!=='theaters'&&scope==='originals'){
-    const networks=service==='all'?[...new Set(originalsOnlyServices.flatMap(id=>originalNetworks[id].split('|')))].join('|'):originalNetworks[service];
+    const networks=['all','mine'].includes(service)?[...new Set((service==='mine'?personalServices.filter(id=>originalNetworks[id]):originalsOnlyServices).flatMap(id=>originalNetworks[id].split('|')))].join('|'):originalNetworks[service];
     if(networks)params.set('with_networks',service==='max'&&networkIds[network]?networkIds[network]:networks);
   }
   if(type==='tv'){
@@ -275,8 +275,8 @@ export const serviceDefinitions = [
   {id:'theaters',label:'Theaters',match:()=>false}
 ];
 export function providerIds(catalog, service) {
-  const def=serviceDefinitions.find(x=>x.id===service);
-  return catalog.filter(p=>def?.match(p.provider_name)).map(p=>p.provider_id);
+  const defs=serviceDefinitions.filter(x=>Array.isArray(service)?service.includes(x.id):x.id===service);
+  return catalog.filter(p=>defs.some(def=>def.match(p.provider_name))).map(p=>p.provider_id);
 }
 
 export function unseenTitles(titles,library,hide=true){const seen=new Set((library.seen||[]).map(keyOf));return hide?titles.filter(x=>!seen.has(keyOf(x))||hasNewEpisodes(x,library)):titles;}
