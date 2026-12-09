@@ -17,10 +17,20 @@ async function schedule(){
  if(!pending)pending=fetch('/api/sports').then(r=>{if(!r.ok)throw Error('Schedule unavailable');return r.json();}).then(data=>{if(!Array.isArray(data.events))throw Error('Invalid schedule');cached={time:Date.now(),events:data.events};return data.events;}).finally(()=>pending=null);
  return pending;
 }
+const sportsZipKey='sr_sports_zip';
+function readSportsZip(){try{const own=localStorage.getItem(sportsZipKey);const zip=own===null?JSON.parse(localStorage.getItem('sr_theater_zip')||'""'):JSON.parse(own);return typeof zip==='string'&&/^\d{5}$/.test(zip)?zip:'';}catch{return '';}}
 export async function renderSports(target,provider='all'){
  const token=String(Number(target.dataset.sportsRun||0)+1);target.dataset.sportsRun=token;
- target.innerHTML='<div class="sports-panel"><div class="filter-row"><label>League<select data-sport-league><option value="all">All leagues</option>'+leagues.map(l=>'<option>'+esc(l)+'</option>').join('')+'</select></label><label>Service<select data-sport-provider><option value="all">All services</option>'+Object.entries(providers).map(([id,name])=>'<option value="'+id+'">'+esc(name)+'</option>').join('')+'</select></label></div><div data-sport-results role="status">Loading sports…</div></div>';
+ target.innerHTML='<div class="sports-panel"><div class="filter-row"><label>League<select data-sport-league><option value="all">All leagues</option>'+leagues.map(l=>'<option>'+esc(l)+'</option>').join('')+'</select></label><label>Service<select data-sport-provider><option value="all">All services</option>'+Object.entries(providers).map(([id,name])=>'<option value="'+id+'">'+esc(name)+'</option>').join('')+'</select></label><form class="sports-zip-form"><label>ZIP code<span class="sports-zip-controls"><input name="zip" inputmode="numeric" autocomplete="postal-code" maxlength="5" pattern="[0-9]{5}" placeholder="Optional" aria-label="US ZIP code"><button type="submit">Save</button><button type="button" data-clear-zip aria-label="Clear ZIP code">×</button></span></label><small data-zip-status aria-live="polite"></small></form></div><div data-sport-results role="status">Loading sports…</div></div>';
  const league=target.querySelector('[data-sport-league]'),svc=target.querySelector('[data-sport-provider]'),out=target.querySelector('[data-sport-results]');svc.value=Object.hasOwn(providers,provider)?provider:'all';
+ const zipForm=target.querySelector('.sports-zip-form'),zipInput=zipForm.elements.zip,zipStatus=zipForm.querySelector('[data-zip-status]');
+ zipInput.value=readSportsZip();
+ const showZip=()=>{zipStatus.textContent=zipInput.value?'ZIP saved · local coverage not yet verified':'';};
+ showZip();
+ const saveZip=zip=>{try{localStorage.setItem(sportsZipKey,JSON.stringify(zip));zipInput.value=zip;showZip();}catch{zipStatus.textContent='Could not save ZIP';}};
+ zipForm.addEventListener('submit',ev=>{ev.preventDefault();const zip=zipInput.value.trim();if(zip&&!/^\d{5}$/.test(zip)){zipInput.setCustomValidity('Enter a five-digit US ZIP code');zipInput.reportValidity();return;}saveZip(zip);});
+ zipInput.addEventListener('input',()=>{zipInput.setCustomValidity('');zipStatus.textContent='';});
+ zipForm.querySelector('[data-clear-zip]').addEventListener('click',()=>{zipInput.setCustomValidity('');saveZip('');});
  try{const events=await schedule();if(target.dataset.sportsRun!==token)return;
  target.addEventListener('error',ev=>{const img=ev.target;if(img.tagName==='IMG'&&img.closest('.sports-team')){const fallback=document.createElement('span');fallback.className='sports-team-fallback';fallback.textContent=img.nextElementSibling?.textContent?.slice(0,2).toUpperCase()||'';img.replaceWith(fallback);}},true);
  const dialog=document.createElement('dialog');dialog.className='sports-detail-dialog';dialog.setAttribute('aria-label','Game details');target.querySelector('.sports-panel').append(dialog);
