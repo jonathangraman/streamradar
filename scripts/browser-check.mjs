@@ -121,6 +121,69 @@ assert.equal(await page.getByRole('button',{name:'UPCOMING',exact:true}).getAttr
 await page.screenshot({path:'/tmp/streamradar-upcoming-mobile.png',fullPage:true});
 await page.setViewportSize({width:1365,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
 await page.screenshot({path:'/tmp/streamradar-upcoming-desktop.png',fullPage:true});
+// Personalization and calendar regressions. Deterministic schedule and market responses.
+const sportsStart=new Date(Date.now()+86400000).toISOString();
+const stars={id:'nhl-test-dal',title:'Dallas Stars vs Toronto Maple Leafs',league:'NHL',region:'US',source:'https://www.nhl.com/gamecenter/1',start:sportsStart,homeTeamCode:'dal',awayTeamCode:'tor',homeMarketTeam:'DAL',awayMarketTeam:'TOR',provider:'prime',network:'Prime Video',national:false,broadcastTeam:'DAL'};
+const other={...stars,id:'nhl-test-ny',title:'New York Rangers vs Boston Bruins',homeTeamCode:'nyr',awayTeamCode:'bos',homeMarketTeam:'NYR',awayMarketTeam:'BOS',provider:'espn',network:'ESPN+',national:true,broadcastTeam:''};
+await context.route('**/api/sports',r=>r.fulfill({json:{events:[stars,{...stars,provider:'espn',network:'ESPN+',outOfMarket:true,broadcastTeam:''},other]}}));
+await context.route('**/api/nhl-blackouts?*',r=>r.fulfill({json:{status:'available',teams:[{abbr:'DAL',name:'Dallas Stars'}]}}));
+await context.route('**/api/nba-blackouts?*',r=>r.fulfill({json:{teams:[]}}));
+await context.route('**/api/nfl-coverage?*',r=>r.fulfill({json:{status:'unknown'}}));
+await page.getByRole('button',{name:'HOME',exact:true}).click();
+await page.setViewportSize({width:320,height:640});
+await page.locator('#v-home [data-action="settings"]').click();
+await page.locator('#personal-settings').waitFor({state:'visible'});
+await page.locator('[data-personal-service="prime"]').check();
+await page.locator('[data-personal-service="paramount"]').check();
+await page.locator('#personal-only').check();
+await page.locator('#favorite-league').selectOption('NHL');
+await page.locator('#favorite-search').fill('Dallas');
+await page.getByLabel('Dallas Stars',{exact:true}).check();
+for(const width of [320,390,412,1365]){
+ await page.setViewportSize({width,height:width<500?800:900});
+ const box=await page.locator('#personal-settings').boundingBox();
+ assert(box&&box.x>=0&&box.x+box.width<=width+1,'Settings dialog overflows viewport '+width);
+ assert.equal(await page.locator('#personal-settings').evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+ await page.screenshot({path:'/tmp/streamradar-settings-'+width+'.png'});
+}
+await page.getByRole('button',{name:'Save settings',exact:true}).click();
+await page.locator('#svcs [data-service="mine"][aria-pressed="true"]').waitFor();
+await page.reload();
+await page.locator('#svcs [data-service="mine"][aria-pressed="true"]').waitFor();
+await page.getByRole('button',{name:'SPORTS',exact:true}).click();
+await page.locator('[data-game-details="nhl-test-dal"]').waitFor();
+assert.equal(await page.locator('[data-sport-provider]').inputValue(),'mine');
+assert.equal(await page.locator('[data-game-details="nhl-test-ny"]').count(),0);
+await page.locator('[data-sport-provider]').selectOption('all');
+assert.equal(await page.locator('[data-game-details="nhl-test-ny"]').count(),1);
+await page.locator('[data-favorites]').click();
+assert.equal(await page.locator('[data-game-details="nhl-test-ny"]').count(),0);
+await page.locator('[data-game-details="nhl-test-dal"]').click();
+await page.locator('.sports-detail-dialog').waitFor({state:'visible'});
+await page.locator('[data-close-sports]').click();
+await page.getByRole('button',{name:'UPCOMING',exact:true}).click();
+await page.getByRole('button',{name:'Next 7 days',exact:true}).click();
+await page.locator('[data-game-id="nhl-test-dal"]').waitFor();
+assert.equal(await page.locator('[data-game-id="nhl-test-ny"]').count(),0);
+assert.equal(await page.locator('#calendar-export').isVisible(),false);
+assert.equal(await page.locator('#personal-calendar-export').isVisible(),true);
+for(const width of [320,390,412,1365]){
+ await page.setViewportSize({width,height:width<500?800:900});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,'Calendar overflow '+width);
+ await page.screenshot({path:'/tmp/streamradar-personal-calendar-'+width+'.png'});
+}
+const personalDownload=page.waitForEvent('download');
+await page.locator('#personal-calendar-export').click();
+const personalICS=await readFile(await (await personalDownload).path(),'utf8');
+assert.match(personalICS,/UID:nhl-test-dal@streamradar/);
+assert.equal((personalICS.match(/UID:nhl-test-dal@streamradar/g)||[]).length,1);
+await page.locator('[data-game-id="nhl-test-dal"]').click();
+await page.locator('.sports-detail-dialog').waitFor({state:'visible'});
+await page.locator('[data-close-sports]').click();
+await page.getByRole('button',{name:'FOR YOU',exact:true}).click();
+assert(await page.locator('.pick-services input[value="paramount"]').isChecked());
+console.log('PASS: personalization persistence, filters, favorite-game drilldown, ICS export and responsive checks at 320/390/412/1365 px.');
+
 assert.deepEqual(errors,[]);
 await page.screenshot({path:process.env.BROWSER_SCREENSHOT||'/tmp/streamradar-mobile-check.png',fullPage:true});
 await context.close();await browser.close();server?.kill();console.log('PASS: mobile navigation, episode persistence, watchlist filters, backup import, upcoming streaming events, calendar download, detail date and no page errors.');
