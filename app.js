@@ -300,7 +300,7 @@ function openPersonalSettings(){
  $('personal-only').checked=draft.only;$('favorite-league').value='NFL';$('favorite-search').value='';renderTeams();
  $('favorite-league').onchange=renderTeams;$('favorite-search').oninput=renderTeams;
  form.onchange=e=>{const t=e.target,id=t.dataset.personalService,team=t.dataset.team;if(id)draft.services=t.checked?[...new Set([...draft.services,id])]:draft.services.filter(x=>x!==id);if(team){draft.favorites=t.checked?[...new Set([...draft.favorites,team])]:draft.favorites.filter(x=>x!==team);$('favorite-count').textContent=draft.favorites.length+' favorite teams';}};
- form.onsubmit=e=>{e.preventDefault();try{draft.only=$('personal-only').checked;personal=savePersonal(draft);service=defaultService();network='all';pickServices=personal.only?catalogPersonal():pickServices;persistPreferences();calendarFilters.service=personal.only&&catalogPersonal().length?'mine':'all';$('calendar-service').value=calendarFilters.service;personalGames=null;personalGamesRun++;personalGamesPending=false;homeLoaded=false;dialog.close();renderServices();if(route.view==='home')refreshHome();else if(route.view==='sports')void renderSports($('sports-list'));else if(route.view==='calendar')renderCalendar();else if(route.view==='foryou')renderForYou();toast('Preferences saved.');}catch(err){toast(err.message||'Could not save preferences.');}};
+ form.onsubmit=e=>{e.preventDefault();try{draft.only=$('personal-only').checked;personal=savePersonal(draft);service=defaultService();network='all';pickServices=catalogPersonal();persistPreferences();calendarFilters.service=personal.only&&catalogPersonal().length?'mine':'all';$('calendar-service').value=calendarFilters.service;personalGames=null;personalGamesRun++;personalGamesPending=false;homeLoaded=false;dialog.close();renderServices();if(route.view==='home')refreshHome();else if(route.view==='sports')void renderSports($('sports-list'));else if(route.view==='calendar')renderCalendar();else if(route.view==='foryou')renderForYou();toast('Preferences saved.');}catch(err){toast(err.message||'Could not save preferences.');}};
  dialog.showModal();
 }
 
@@ -472,7 +472,7 @@ async function loadPersonalGames(){
  finally{if(run===personalGamesRun){personalGamesPending=false;if(route.view==='calendar')renderCalendar();}}
 }
 function renderPersonalCalendar(){
- const active=calendarMode!=='all';$('calendar-standard').hidden=active;$('calendar-personal').hidden=!active;
+ const active=calendarMode!=='all';$('calendar-standard').hidden=active;$('calendar-personal').hidden=!active;$('calendar-export').hidden=active;$('personal-calendar-export').hidden=!active;$('calendar-count').hidden=active;
  $('calendar-standard-controls').hidden=active;$('calendar-month').closest('label').hidden=calendarMode==='week';
  document.querySelectorAll('[data-action="calendar-mode"]').forEach(b=>{const on=b.dataset.mode===calendarMode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
  if(!active)return;
