@@ -22,7 +22,7 @@ export default async function handler(req,res){
  if(!/^[a-zA-Z0-9_-]+$/.test(key))return res.status(503).json({error:'Invalid sports configuration'});
  try{
  const get=async(path,params)=>{const url=new URL('https://www.thesportsdb.com/api/v1/json/'+key+'/'+path);for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);const response=await fetch(url,{signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('Upstream '+response.status);return response.json();};
- const nfl=await get('eventsnextleague.php',{id:'4391'});const next=nfl.events?.[0];const leagues=await Promise.allSettled([next?.intRound&&next?.strSeason?get('eventsround.php',{id:'4391',r:next.intRound,s:next.strSeason}):Promise.resolve(nfl),get('eventsnextleague.php',{id:'4387'})]);
+ const nfl=await get('eventsnextleague.php',{id:'4391'});const next=nfl.events?.[0];const leagues=await Promise.allSettled([next?.intRound&&next?.strSeason?get('eventsround.php',{id:'4391',r:next.intRound,s:next.strSeason}):Promise.resolve(nfl),Promise.resolve({events:[]})]);
  const games=leagues.flatMap(r=>r.status==='fulfilled'&&Array.isArray(r.value.events)?r.value.events.filter(e=>e.strLeague==='NFL'||r.value.events.indexOf(e)<5):[]);
  if(leagues.every(r=>r.status==='rejected'))return res.status(502).json({error:'Sports schedules unavailable'});
  const rows=games.filter(g=>g.strLeague==='NFL').map(g=>{const stamp=String(g.strTimestamp||'').replace(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})$/,'$1Z');const start=Date.parse(stamp);return Number.isFinite(start)&&/^\d+$/.test(String(g.idEvent))?{id:String(g.idEvent),title:g.strEvent,league:'NFL',provider:'unknown',region:'US',start:new Date(start).toISOString(),source:'https://www.thesportsdb.com/event/'+g.idEvent}:null;}).filter(Boolean);let failed=leagues.filter(r=>r.status==='rejected').length;
@@ -57,6 +57,21 @@ export default async function handler(req,res){
  const fallback=parts.weekday==='Sun'&&h===20?['peacock','NBC','Expected · national']:parts.weekday==='Mon'&&h===20?['espn','ESPN / ABC','Expected · check plan']:parts.weekday==='Thu'&&h===20?['prime','Prime Video','Expected · national']:null;
  if(fallback)rows.push({...e,provider:fallback[0],network:fallback[1],availability:fallback[2],expected:true});
  }
+ // NBA: daily ESPN schedules, independent of NFL round and per-event API limits.
+ const dayFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
+ const nbaDays=Array.from({length:7},(_,i)=>dayFormat.format(new Date(Date.now()+i*86400000)).replace(/-/g,''));
+ const nbaResults=await Promise.allSettled(nbaDays.map(async day=>{
+ const url=new URL('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard');url.searchParams.set('dates',day);
+ const response=await fetch(url,{signal:AbortSignal.timeout(6000)});if(!response.ok)throw Error('NBA schedule unavailable');const data=await response.json();if(!Array.isArray(data.events))throw Error('Invalid NBA schedule');
+ return data.events.flatMap(event=>{
+ const c=event.competitions?.[0],home=c?.competitors?.find(t=>t.homeAway==='home')?.team,away=c?.competitors?.find(t=>t.homeAway==='away')?.team;
+ const start=Date.parse(c?.date||event.date);if(!home?.displayName||!away?.displayName||!Number.isFinite(start)||start<Date.now()||!/^[0-9]+$/.test(String(event.id))||/cancel|postpon/i.test(c?.status?.type?.name||''))return [];
+ const base={id:'nba-'+event.id,title:home.displayName+' vs '+away.displayName,league:'NBA',region:'US',start:new Date(start).toISOString(),source:'https://www.espn.com/nba/game/_/gameId/'+event.id,broadcastSource:'ESPN'};
+ const names=[...new Set([...(c.broadcasts||[]).flatMap(x=>x.names||[]),...(c.geoBroadcasts||[]).filter(x=>!x.region||x.region==='us').map(x=>x.media?.shortName),...(c.broadcast?[c.broadcast]:[])].filter(Boolean))];
+ const mapped=names.map(network=>{const n=network.trim();const upper=n.toUpperCase();const provider=Object.keys(channels).find(k=>channels[k].test(n))||({'NBC':'peacock','ESPN':'espn','ABC':'espn','ESPN2':'espn','NBA TV':'nbatv','NBA LEAGUE PASS':'leaguepass','LEAGUE PASS':'leaguepass'}[upper]);return {...base,network:n,provider:provider||'regional',availability:provider==='leaguepass'?'Blackouts apply':provider==='espn'?'Check plan':provider==='nbatv'?'Check plan':!provider?'Check local availability':'',expected:false};});
+ return mapped.length?mapped:[{...base,provider:'unknown'}];
+ });}));
+ for(const result of nbaResults){if(result.status==='fulfilled')rows.push(...result.value);else failed++;}
  const events=[...new Map(rows.filter(e=>e.provider!=='unknown'||!rows.some(x=>x.id===e.id&&x.provider!=='unknown')).map(e=>[e.id+':'+e.provider,e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
  res.setHeader('Cache-Control','public, s-maxage=900, stale-while-revalidate=300');
  return res.status(200).json({events,source:'TheSportsDB',development:true,partial:failed>0});
