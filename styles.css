@@ -479,3 +479,51 @@ a.provider-tile:hover{border-color:#8da1c1}
 @media(max-width:390px){.title-top-content{padding-left:14px;padding-right:14px}.title-poster{flex-basis:64px}.actor-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.actor-search{grid-column:1/-1}.provider-tile{font-size:10px}.compact-detail .score-pill{padding:7px 6px}}
 
 .title-next{font-size:12px;color:#b9cffa;margin:8px 0;line-height:1.4}
+
+/* Tonight is a small shortcut, not a new navigation tab. */
+.tonight-shortcut{min-height:32px;font-size:11px;padding:5px 9px;border-radius:999px;white-space:nowrap;color:#ffda9c;border-color:#d9aa5e66}
+.personal-mode{gap:5px}.personal-mode .svc{padding:5px 9px;font-size:11px;min-height:34px}
+@media(max-width:380px){.brand-row{flex-wrap:wrap}.brand-actions{margin-left:auto;gap:2px}.tonight-shortcut{padding:4px 7px}.brand-actions .icon-button{min-width:36px;min-height:36px}}
+
+/* Shared compact controls: preserve intentional horizontal service strips. */
+.view{min-width:0;overflow-x:clip}
+#v-home .hdr,#browse-controls,#home-scroll,.svcs-wrap,.grid-wrap,.detail-scroll,.actor-scroll,.fy-scroll{min-width:0;max-width:100%;box-sizing:border-box}
+#browse-controls .svcs-wrap{width:100%;overflow-x:auto}
+#browse-controls .filter-row{max-width:100%;width:100%;overflow-x:auto}
+.brand-row{min-width:0;gap:6px;flex-wrap:wrap}.brand-actions{flex:0 1 auto;min-width:0;max-width:100%;gap:4px}
+.logo{white-space:nowrap}.brand-actions .icon-button{min-width:34px;min-height:36px;font-size:19px}
+.wl-hdr,.fy-hdr{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:calc(var(--safe-top) + 14px) 16px 8px;flex-wrap:wrap}
+.wl-hdr h1,.fy-hdr h1{margin:0;min-width:0;font-size:22px;line-height:1.25}
+.wl-hdr #storage-status{width:100%;margin:0}.wl-hdr #storage-status:empty{display:none}
+.bnav-icon{display:flex;align-items:center;justify-content:center;height:22px}
+.filter-row label{min-width:0}.filter-row select{min-height:36px;border-radius:8px;font-size:12px}
+#browse-controls .filter-row select{min-height:30px;font-size:11px}
+.watchlist-controls,.calendar-controls{padding:6px 14px}
+.watchlist-controls .filter-row,.calendar-controls .filter-row{gap:6px;padding:6px 0}
+.wl-card-wrap>.text-button{min-height:30px;padding:5px 4px;font-size:11px}
+.wl-card-wrap>.wl-rating-button{margin-top:4px}
+.settings-admin{border-top:1px solid var(--border);margin-top:18px;padding-top:14px}
+.settings-admin .backup-actions{margin:8px 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.settings-admin>.text-button{margin:4px 4px 0 0}
+.pick-service-panel{margin:8px 0 10px;border:1px solid #ffffff20;border-radius:9px;padding:9px 12px}
+.pick-service-panel summary{font-size:13px;cursor:pointer;font-weight:600}
+.pick-service-panel .pick-services{margin:6px 0 0;padding:4px 0;border:0;gap:4px 12px}
+.pick-service-panel .pick-services label{min-height:30px}
+.pick-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.pick-actions .gen-btn{min-height:38px;margin:0}
+.calendar-entry,.personal-calendar-row{border-radius:8px;border:1px solid #ffffff14;padding:9px;gap:9px;margin:5px 0}
+.calendar-entry{grid-template-columns:42px minmax(0,1fr)}
+.calendar-entry img,.personal-calendar-row img{width:42px;max-height:63px;object-fit:cover;border-radius:5px}
+.calendar-entry .text-button,.personal-calendar-row .text-button{min-height:30px;padding:4px 7px;font-size:11px}
+.calendar-entry .calendar-title,.personal-calendar-row .calendar-title{padding:0;font-size:13px}
+.sports-panel .filter-row{gap:7px;margin-bottom:9px;padding:4px 0;align-items:flex-end}
+.sports-panel .filter-row label{min-width:0;flex:1 1 108px}
+.sports-zip-form{flex:1 1 100%;min-width:0;display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px}
+.sports-zip-form label{flex:0 1 auto!important}.sports-zip-form small{flex:1 1 100%;margin:0}
+.sports-zip-controls input{width:72px;height:34px;padding:6px}
+.sports-zip-controls button{min-height:34px;padding:6px 9px}
+.sports-panel .svc{min-height:34px;border-radius:8px}
+.sports-day{margin:12px 0}.sports-service-logo{width:21px;height:21px}
+.loading,.empty{min-width:0;text-align:center;padding:22px 10px;color:var(--text2);line-height:1.45}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid #9cc6ff;outline-offset:2px}
+@media(max-width:380px){.brand-row{gap:3px}.brand-actions{margin-left:auto}.brand-actions .icon-button{min-width:32px}.calendar-controls,.watchlist-controls{padding-left:10px;padding-right:10px}}
