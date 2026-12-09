@@ -67,12 +67,18 @@ export default async function handler(req,res){
  const c=event.competitions?.[0],home=c?.competitors?.find(t=>t.homeAway==='home')?.team,away=c?.competitors?.find(t=>t.homeAway==='away')?.team;
  const start=Date.parse(c?.date||event.date);if(!home?.displayName||!away?.displayName||!Number.isFinite(start)||start<Date.now()||!/^[0-9]+$/.test(String(event.id))||/cancel|postpon/i.test(c?.status?.type?.name||''))return [];
  const base={homeLogo:home.logo,awayLogo:away.logo,id:'nba-'+event.id,title:home.displayName+' vs '+away.displayName,league:'NBA',region:'US',start:new Date(start).toISOString(),source:'https://www.espn.com/nba/game/_/gameId/'+event.id,broadcastSource:'ESPN'};
- const names=[...new Set([...(c.broadcasts||[]).flatMap(x=>x.names||[]),...(c.geoBroadcasts||[]).filter(x=>!x.region||x.region==='us').map(x=>x.media?.shortName),...(c.broadcast?[c.broadcast]:[])].filter(Boolean))];
- const mapped=names.filter(n=>!/^DAZN\b/i.test(n)).map(network=>{const n=network.trim();const upper=n.toUpperCase();const provider=Object.keys(channels).find(k=>channels[k].test(n))||({'NBC':'peacock','ESPN':'espn','ABC':'espn','ESPN2':'espn','NBA TV':'nbatv','NBA LEAGUE PASS':'leaguepass','LEAGUE PASS':'leaguepass'}[upper]);return {...base,network:n,provider:provider||'regional',availability:provider==='leaguepass'?'Blackouts apply':provider==='espn'?'Check plan':provider==='nbatv'?'Check plan':!provider?'Regional · check local availability':'',expected:false};});
- return mapped.length?mapped:[{...base,provider:'unknown'}];
+ const geo=(c.geoBroadcasts||[]).filter(x=>x.region?.toLowerCase()==='us');
+ const foreign=new Set((c.geoBroadcasts||[]).filter(x=>x.region&&x.region.toLowerCase()!=='us').map(x=>String(x.media?.shortName||'').toLowerCase()));
+ const names=[...new Set([...geo.map(x=>x.media?.shortName),...(c.broadcasts||[]).flatMap(x=>x.names||[]),...(c.broadcast?[c.broadcast]:[])].filter(n=>typeof n==='string'&&n.trim()&&!/^DAZN\b/i.test(n)&&(!foreign.has(n.toLowerCase())||geo.some(x=>x.media?.shortName===n))))];
+ const national={'NBC':'peacock','NBC/PEACOCK':'peacock','NBC / PEACOCK':'peacock','PEACOCK':'peacock','ESPN':'espn','ABC':'espn','ESPN2':'espn','ESPN+':'espn','PRIME VIDEO':'prime','AMAZON PRIME VIDEO':'prime','NBA TV':'nbatv','NBA LEAGUE PASS':'leaguepass','LEAGUE PASS':'leaguepass'};
+ const mapped=names.flatMap(network=>{const n=network.trim(),upper=n.toUpperCase();const provider=national[upper];if(provider)return [{...base,network:n,provider,availability:provider==='leaguepass'?'Out of market · blackouts apply':provider==='espn'||provider==='nbatv'?'Check plan':'',expected:false}];if(/^(TBD|TBA|NONE)$/i.test(n))return [];const local=geo.some(x=>x.media?.shortName===network&&/local|regional/i.test(x.market?.type||''))||/^(MNMT|MS(G|G SN)|YES|NESN|FDSN|FAN[Dd]UEL|NBC SPORTS|SPECTRUM SPORTSNET|SPORTSNET LA|BLAZERVISION|CLIPPERVISION|JAZZ\+|PELICANS\.COM|BUCKS APP|THUNDER APP|MAVS TV|CHSN|GOTHAM SPORTS|KFAA|KTXA)/i.test(n);return [{...base,network:n,provider:local?'regional':'other',availability:local?'Regional · check local availability':'Broadcast availability unverified',expected:false}];});
+ const exclusive=mapped.some(x=>['prime','peacock','espn'].includes(x.provider));
+ if(!exclusive&&!mapped.some(x=>x.provider==='leaguepass')&&mapped.some(x=>x.provider==='regional')&&!mapped.some(x=>x.provider==='other'))mapped.push({...base,provider:'leaguepass',availability:'Expected out of market · blackouts apply',expected:true});
+ if(!mapped.length)return [{...base,provider:'unknown',availability:'Check NBA League Pass · eligibility unconfirmed'}];
+ return mapped;
  });}));
  for(const result of nbaResults){if(result.status==='fulfilled')rows.push(...result.value);else failed++;}
- const events=[...new Map(rows.filter(e=>e.provider!=='unknown'||!rows.some(x=>x.id===e.id&&x.provider!=='unknown')).map(e=>[e.id+':'+e.provider,e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
+ const events=[...new Map(rows.filter(e=>e.provider!=='unknown'||!rows.some(x=>x.id===e.id&&x.provider!=='unknown')).map(e=>[e.id+':'+e.provider+(['regional','other'].includes(e.provider)?':'+e.network:''),e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
  res.setHeader('Cache-Control','public, s-maxage=900, stale-while-revalidate=300');
  return res.status(200).json({events,source:'TheSportsDB',development:true,partial:failed>0});
  }catch{return res.status(502).json({error:'Sports feed unavailable'});}
