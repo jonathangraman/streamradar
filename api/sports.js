@@ -108,9 +108,7 @@ export default async function handler(req,res){
  for(const result of nbaResults)if(result.status==='rejected')failed++;
  const gameKey=e=>e.title.split(/\s+vs\.?\s+/i).map(t=>t.trim().split(/\s+/).pop().toLowerCase()).join(':');
  const matches=(a,b)=>gameKey(a)===gameKey(b)&&Math.abs(Date.parse(a.start)-Date.parse(b.start))<=3600000;
- if(process.env.VERCEL_ENV!=='production'&&!officialRows.length&&Date.now()<Date.parse('2026-12-11T11:17:08.178Z')){
- officialRows=normalizeNbaSchedule(nbaPreviewSnapshot).filter(e=>espnRows.some(o=>matches(o,e))).map(e=>({...e,broadcastSource:'NBA snapshot',availability:(e.availability||'')+' · NBA snapshot Dec 9'}));
- }
+ 
  const confirmed=officialRows.filter(e=>e.provider!=='unknown');
  rows.push(...confirmed);
  rows.push(...espnRows.filter(e=>!confirmed.some(o=>matches(o,e))));
@@ -119,7 +117,7 @@ export default async function handler(req,res){
  const leagueStatus={};
  for(const [i,r] of otherLeagues.entries()){const name=['NHL','MLB'][i];leagueStatus[name]=r.status==='fulfilled'?{status:'available',games:new Set(r.value.map(e=>e.id)).size}:{status:'unavailable',reason:String(r.reason?.message||'Upstream unavailable').slice(0,100)};if(r.status==='fulfilled')rows.push(...r.value);else failed++;}
  const events=[...new Map(rows.filter(e=>e.provider!=='unknown'||!rows.some(x=>x.id===e.id&&x.provider!=='unknown')).map(e=>[e.id+':'+e.provider+(['regional','other'].includes(e.provider)||['NBA','NHL','MLB'].includes(e.broadcastSource)?':'+(e.network||'')+':'+(e.teamId||e.broadcastTeam||''):''),e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
- res.setHeader('Cache-Control','public, s-maxage=900, stale-while-revalidate=300');
- return res.status(200).json({events:events.map(e=>{const broadcastCrew=nflBroadcastCrew(e);return broadcastCrew?{...e,broadcastCrew}:e;}),source:'ESPN / NBA / NHL / MLB',leagueStatus,nbaOfficialStatus,nbaSnapshotUsed:officialRows.some(e=>e.broadcastSource==='NBA snapshot'),personalUse:true,partial:failed>0});
+ res.setHeader('Cache-Control',failed?'public, s-maxage=60, stale-while-revalidate=60':'public, s-maxage=300, stale-while-revalidate=120');
+ return res.status(200).json({events:events.map(e=>{const broadcastCrew=nflBroadcastCrew(e);return broadcastCrew?{...e,broadcastCrew}:e;}),source:'ESPN / NBA / NHL / MLB',leagueStatus,nbaOfficialStatus,nbaSnapshotUsed:officialRows.some(e=>e.broadcastSource==='NBA snapshot'),personalUse:true,fetchedAt:new Date().toISOString(),partial:failed>0});
  }catch{return res.status(502).json({error:'Sports feed unavailable'});}
 }
