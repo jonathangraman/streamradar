@@ -1,7 +1,8 @@
+import {protectApi} from '../lib/api-guard.js';
 import {isEnglish,correctUSSeriesRelease} from '../core.js';
 const allowed = /^\/(?:discover\/(?:movie|tv)|trending\/(?:movie|tv)\/(?:day|week)|search\/(?:movie|tv)|watch\/providers\/(?:movie|tv)|movie\/\d+\/release_dates|tv\/\d+\/season\/\d+|(?:movie|tv)\/\d+(?:\/(?:watch\/providers|recommendations|similar))?|person\/\d+(?:\/combined_credits)?)$/;
 const params = new Set(['vote_average.gte','vote_count.gte','with_runtime.lte','language','query','page','watch_region','region','with_watch_providers','with_watch_monetization_types','with_keywords','with_genres','without_genres','without_keywords','with_networks','with_companies','air_date.gte','air_date.lte','sort_by','primary_release_date.gte','primary_release_date.lte','first_air_date.gte','first_air_date.lte','with_release_type','release_date.gte','release_date.lte','append_to_response','include_adult']);
-export default async function handler(req,res) {
+async function handler(req,res) {
   if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
   const url=new URL(req.url,'http://localhost'), path=url.searchParams.get('path');
   if(!path||!allowed.test(path))return res.status(400).json({error:'Unsupported request'});
@@ -23,3 +24,5 @@ export default async function handler(req,res) {
     return res.status(200).json({...data,_fetchedAt:new Date().toISOString()});
   }catch{return res.status(504).json({error:'Catalog request timed out. Please retry.'});}
 }
+
+export default protectApi('tmdb',handler);
