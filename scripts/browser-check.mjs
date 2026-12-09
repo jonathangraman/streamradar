@@ -88,8 +88,8 @@ await page.getByRole('button',{name:'HOME',exact:true}).click();await page.getBy
 assert.match(await page.locator('#grid').innerText(),/Dracula/);
 // Import a valid backup through the real file-input listener.
 await page.getByRole('button',{name:'WATCHLIST',exact:true}).click();
-await page.locator('#import-backup').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:2,watchlist:[{id:2,type:'movie',title:'Imported movie',original_language:'en',date:'2020-01-01'}],seen:[],ratings:{},recs:[],dismissed:[]}))});
-await page.getByText('Backup merged with your library.',{exact:true}).waitFor();
+await page.locator('#v-watchlist [data-action="settings"]').click();await page.locator('#personal-settings').waitFor({state:'visible'});await page.locator('#import-backup').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:2,watchlist:[{id:2,type:'movie',title:'Imported movie',original_language:'en',date:'2020-01-01'}],seen:[],ratings:{},recs:[],dismissed:[]}))});
+await page.getByText('Backup merged with your library.',{exact:true}).waitFor();await page.locator('[data-action="close-settings"]').click();
 await page.locator('#wl-search').fill('');await page.locator('#wl-type').selectOption('all');assert.equal(await page.locator('#wl-grid .card').count(),2);
 await page.getByRole('button',{name:'UPCOMING',exact:true}).click();
 await page.waitForFunction(()=>!document.getElementById('calendar-refresh').disabled,{},{timeout:15000});
@@ -266,6 +266,16 @@ for(const width of [320,390,412,1365]){
 await trendPage.close();
 console.log('PASS: daily/weekly trending, subscription verification, Tonight shortcut, today-only episodes and responsive layouts.');
 
+// Verify all top-level pages remain within the viewport, including the new header.
+for(const action of ['home','watchlist','upcoming','sports','foryou']){
+ await page.locator('.bnav [data-action="'+action+'"]').click();
+ for(const width of [320,390,412,1365]){
+  await page.setViewportSize({width,height:844});
+  const dimensions=await page.evaluate(()=>{const v=document.querySelector('main.view:not([hidden])');return {client:v.clientWidth,scroll:v.scrollWidth};});
+  assert(dimensions.scroll<=dimensions.client+1,action+' internal horizontal overflow at '+width+': '+JSON.stringify(dimensions));
+ }
+}
+console.log('PASS: all five main navigation pages fit 320/390/412/1365px widths; library administration available from Settings.');
 assert.deepEqual(errors,[]);
 await page.screenshot({path:process.env.BROWSER_SCREENSHOT||'/tmp/streamradar-mobile-check.png',fullPage:true});
 await context.close();await browser.close();server?.kill();console.log('PASS: mobile navigation, episode persistence, watchlist filters, backup import, upcoming streaming events, calendar download, detail date and no page errors.');
