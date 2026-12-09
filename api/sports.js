@@ -28,6 +28,26 @@ export default async function handler(req,res){
  const rows=games.filter(g=>g.strLeague==='NFL').map(g=>{const stamp=String(g.strTimestamp||'').replace(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})$/,'$1Z');const start=Date.parse(stamp);return Number.isFinite(start)&&/^\d+$/.test(String(g.idEvent))?{id:String(g.idEvent),title:g.strEvent,league:'NFL',provider:'unknown',region:'US',start:new Date(start).toISOString(),source:'https://www.thesportsdb.com/event/'+g.idEvent}:null;}).filter(Boolean);let failed=leagues.filter(r=>r.status==='rejected').length;
  for(let i=0;i<games.length;i+=3){const batch=await Promise.allSettled(games.slice(i,i+3).map(async game=>{if(!/^\d+$/.test(String(game.idEvent)))return [];const data=await get('lookuptv.php',{id:game.idEvent});if(data.tvevent===null)return [];if(!Array.isArray(data.tvevent))throw Error('Unexpected broadcast response');return data.tvevent.map(tv=>normalizeBroadcast({...game,...tv,strLeague:game.strLeague,strTimestamp:game.strTimestamp,strPostponed:game.strPostponed,strStatus:game.strStatus})).filter(Boolean);}));for(const result of batch){if(result.status==='fulfilled')rows.push(...result.value);else failed++;}}
  if(failed&&rows.length===0)return res.status(502).json({error:'Broadcast lookups incomplete'});
+ // ESPN is a supplemental, unofficial preview-only source.
+ try {
+ const nflGames=games.filter(g=>g.strLeague==='NFL');
+ const dates=nflGames.map(g=>String(g.dateEventLocal||g.dateEvent||'').replace(/-/g,'')).filter(d=>/^\d{8}$/.test(d)).sort();
+ if(dates.length){
+ const url=new URL('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard');url.searchParams.set('dates',dates[0]+'-'+dates[dates.length-1]);url.searchParams.set('limit','100');
+ const response=await fetch(url,{signal:AbortSignal.timeout(6000)});
+ if(!response.ok)throw Error('ESPN unavailable');
+ const data=await response.json();
+ const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ for(const e of rows.filter(e=>e.provider==='unknown')){
+ if(rows.some(x=>x.id===e.id&&x.provider!=='unknown'))continue;
+ const g=nflGames.find(x=>String(x.idEvent)===e.id);if(!g)continue;
+ const matches=(data.events||[]).flatMap(x=>x.competitions||[]).filter(c=>Math.abs(Date.parse(c.date)-Date.parse(e.start))<=3600000&&['home','away'].every(side=>{const team=c.competitors?.find(t=>t.homeAway===side)?.team;return team&&[team.displayName,team.name,team.shortDisplayName].some(n=>norm(n)===norm(side==='home'?g.strHomeTeam:g.strAwayTeam));}));
+ if(matches.length!==1)continue;
+ const c=matches[0];const networks=[...new Set([...(c.broadcasts||[]).filter(x=>!x.market||x.market==='national').flatMap(x=>x.names||[]),...(c.geoBroadcasts||[]).filter(x=>!x.market?.type||x.market.type==='National').map(x=>x.media?.shortName)].filter(Boolean))];
+ for(const network of networks){const mapped=normalizeBroadcast({...g,strChannel:network,strCountry:'United States'});if(mapped)rows.push({...mapped,broadcastSource:'ESPN'});}
+ }
+ }
+ }catch{failed++;}
  for(const e of rows.filter(e=>e.provider==='unknown')){
  if(rows.some(x=>x.id===e.id&&x.provider!=='unknown'))continue;
  const game=games.find(g=>String(g.idEvent)===e.id);
