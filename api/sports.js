@@ -33,7 +33,7 @@ export default async function handler(req,res){
  const nflGames=games.filter(g=>g.strLeague==='NFL');
  const dates=nflGames.map(g=>String(g.dateEventLocal||g.dateEvent||'').replace(/-/g,'')).filter(d=>/^\d{8}$/.test(d)).sort();
  if(dates.length){
- const url=new URL('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard');url.searchParams.set('dates',dates[0]+'-'+dates[dates.length-1]);url.searchParams.set('limit','100');
+ const url=new URL('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard');url.searchParams.set('dates',String(next.strSeason));url.searchParams.set('week',String(next.intRound));url.searchParams.set('seasontype','2');
  const response=await fetch(url,{signal:AbortSignal.timeout(6000)});
  if(!response.ok)throw Error('ESPN unavailable');
  const data=await response.json();
@@ -43,7 +43,7 @@ export default async function handler(req,res){
  const g=nflGames.find(x=>String(x.idEvent)===e.id);if(!g)continue;
  const matches=(data.events||[]).flatMap(x=>x.competitions||[]).filter(c=>Math.abs(Date.parse(c.date)-Date.parse(e.start))<=3600000&&['home','away'].every(side=>{const team=c.competitors?.find(t=>t.homeAway===side)?.team;return team&&[team.displayName,team.name,team.shortDisplayName].some(n=>norm(n)===norm(side==='home'?g.strHomeTeam:g.strAwayTeam));}));
  if(matches.length!==1)continue;
- const c=matches[0];const networks=[...new Set([...(c.broadcasts||[]).filter(x=>!x.market||x.market==='national').flatMap(x=>x.names||[]),...(c.geoBroadcasts||[]).filter(x=>!x.market?.type||x.market.type==='National').map(x=>x.media?.shortName)].filter(Boolean))];
+ const c=matches[0];const networks=[...new Set([...(c.broadcast?[c.broadcast]:[]),...(c.broadcasts||[]).filter(x=>!x.market||x.market==='national').flatMap(x=>x.names||[]),...(c.geoBroadcasts||[]).filter(x=>!x.market?.type||x.market.type==='National').map(x=>x.media?.shortName)].filter(Boolean))];
  for(const network of networks){const mapped=normalizeBroadcast({...g,strChannel:network,strCountry:'United States'});if(mapped)rows.push({...mapped,broadcastSource:'ESPN'});}
  }
  }
