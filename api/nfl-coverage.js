@@ -1,0 +1,44 @@
+// Preview-only NFL regional coverage. No live third-party scraping.
+// Authorized data can be supplied as NFL_COVERAGE_JSON (see schema below).
+// Small manual Week 14 fixture: Dallas assignments independently identified by the user.
+const fixture={
+  date:'2026-12-13',expiresAt:'2026-12-14T05:00:00Z',preview:true,
+  zipToDma:{'75025':'623','75093':'623','75034':'623','75020':'657','75090':'657'},
+  markets:{'623':{name:'Dallas–Fort Worth',complete:{cbs:true,fox:true},
+    cbs:[{matchup:'commanders:texans'}],
+    fox:[{matchup:'bengals:chiefs'},{matchup:'49ers:rams'}]}}
+};
+// Config shape: {date,expiresAt,zipToDma,markets:{[dma]:{name,complete:{cbs,fox},
+// cbs:[[espnEventId,station,channel]],fox:[[espnEventId,station,channel]]}}.
+// Completeness must be explicitly confirmed per network; empty/missing data is unknown.
+export function lookupCoverage(zip,data=fixture,now=Date.now()){
+ if(typeof zip!=='string'||!/^\d{5}$/.test(zip))return {status:'invalid'};
+ const dma=Object.hasOwn(data?.zipToDma||{},zip)?String(data.zipToDma[zip]):null;
+ const date=String(data?.date||'');
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||new Date(date+'T12:00:00Z').getUTCDay()!==0||!Number.isFinite(Date.parse(data?.expiresAt))||now>=Date.parse(data.expiresAt)||now<Date.parse(date+'T00:00:00Z')-7*86400000)return {status:'expired',dma};
+ if(!dma||!/^\d{3}$/.test(dma))return {status:'unknown'};
+ const market=Object.hasOwn(data.markets||{},dma)?data.markets[dma]:null;
+ if(!market)return {status:'unknown',dma};
+ const assignments=[],complete={};
+ for(const network of ['cbs','fox']){
+  const entries=Array.isArray(market[network])?market[network]:[];
+  const valid=entries.flatMap(x=>{
+   if(Array.isArray(x)&&/^\d+$/.test(String(x[0]))&&typeof x[1]==='string'&&typeof x[2]==='string')return [{network,espnId:String(x[0]),station:x[1].slice(0,32),channel:x[2].slice(0,12)}];
+   if(data===fixture&&typeof x?.matchup==='string')return [{network,matchup:x.matchup}];
+   return [];
+  });
+  complete[network]=market.complete?.[network]===true&&valid.length>0&&valid.length===entries.length;
+  assignments.push(...valid);
+ }
+ return {status:assignments.length?'available':'unknown',dma,date,expiresAt:data.expiresAt,market:String(market.name||dma),preview:data===fixture,complete,assignments};
+}
+export default function handler(req,res){
+ if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
+ if(process.env.VERCEL_ENV==='production'||process.env.SPORTSDB_DEV_ENABLED!=='1')return res.status(503).json({error:'Preview only'});
+ try{
+ const data=process.env.NFL_COVERAGE_JSON?JSON.parse(process.env.NFL_COVERAGE_JSON):fixture;
+ const result=lookupCoverage(req.query.zip,data);
+ res.setHeader('Cache-Control','private, no-store');
+ return res.status(result.status==='invalid'?400:200).json(result);
+ }catch{return res.status(503).json({status:'unavailable'});}
+}
