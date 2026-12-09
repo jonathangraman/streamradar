@@ -47,5 +47,44 @@ async function run(route){
  await context.close();
  for(const r of results)console.log('AUDIT '+JSON.stringify(r));
 }
-try{for(let i=0;i<routes.length;i+=2)await Promise.all(routes.slice(i,i+2).map(run));}
+
+async function interactionAudit(){
+ const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+ const page=await context.newPage();
+ let requests=0,api=0;page.on('request',r=>{requests++;if(r.url().includes('/api/'))api++;});
+ const metrics=async(name,action,ready)=>{
+  const start=performance.now(),before=requests,beforeApi=api;let status='ok';
+  try{await action();if(ready)await ready();}catch(e){status=String(e).split('\n')[0].slice(0,180);}
+  console.log('AUDIT action '+JSON.stringify({name,ms:Math.round(performance.now()-start),requests:requests-before,api:api-beforeApi,status}));
+ };
+ await page.goto(origin+'/#home',{waitUntil:'domcontentloaded'});
+ await page.locator('#grid .card, #grid .empty').first().waitFor(limits).catch(()=>{});
+ // Inspect viewport overflow and visible control dimensions; horizontal scroll strips are intentionally exempt.
+ for(const width of [320,390,412,1365]){
+  await page.setViewportSize({width,height:844});
+  const ui=await page.evaluate(()=>{
+   const view=document.querySelector('main.view:not([hidden])');if(!view)return null;
+   const vr=view.getBoundingClientRect();
+   const outside=[...view.querySelectorAll('*')].filter(el=>{
+    const r=el.getBoundingClientRect(),style=getComputedStyle(el);
+    if(!r.width||!r.height||style.display==='none'||style.visibility==='hidden'||el.closest('.svcs-wrap, #browse-controls .filter-row, .cast-row, .sr-only'))return false;
+    return r.right>vr.right+2||r.left<vr.left-2;
+   }).slice(0,12).map(el=>({tag:el.tagName,id:el.id,cls:String(el.className).slice(0,90),width:Math.round(el.getBoundingClientRect().width)}));
+   return {viewWidth:view.clientWidth,scrollWidth:view.scrollWidth,documentOverflow:document.documentElement.scrollWidth>innerWidth+1,outside};
+  });
+  console.log('AUDIT home-layout '+JSON.stringify({width,...ui}));
+ }
+ await page.setViewportSize({width:390,height:844});
+ await metrics('Settings dialog',()=>page.locator('#v-home [data-action="settings"]').click(),()=>page.locator('#personal-settings').waitFor({state:'visible',...limits}));
+ await page.locator('[data-action="close-settings"]').click().catch(()=>{});
+ await metrics('Account dialog',()=>page.locator('#v-home [data-account-open]').click(),()=>page.locator('#account-dialog').waitFor({state:'visible',...limits}));
+ await page.locator('[data-account-close]').click().catch(()=>{});
+ await metrics('Search Dracula',()=>page.locator('#home-search-input').fill('Dracula'),()=>page.locator('#grid .search-result').first().waitFor(limits));
+ await metrics('About',()=>page.goto(origin+'/#about',{waitUntil:'domcontentloaded'}),()=>page.locator('#v-about h1').waitFor(limits));
+ await metrics('For You recommendation generation',async()=>{await page.goto(origin+'/#foryou',{waitUntil:'domcontentloaded'});await page.locator('[data-action="recommend"]').click();},()=>page.waitForFunction(()=>!document.querySelector('[data-action="recommend"]')?.disabled,null,{timeout:35000}));
+ console.log('AUDIT picks '+JSON.stringify({count:await page.locator('.rec-card').count(),status:await page.locator('#ai-picks-status').textContent().catch(()=>null)}));
+ await context.close();
+}
+
+try{await interactionAudit();}
 finally{await browser.close();}
