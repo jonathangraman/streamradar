@@ -479,3 +479,8 @@ a.provider-tile:hover{border-color:#8da1c1}
 @media(max-width:390px){.title-top-content{padding-left:14px;padding-right:14px}.title-poster{flex-basis:64px}.actor-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.actor-search{grid-column:1/-1}.provider-tile{font-size:10px}.compact-detail .score-pill{padding:7px 6px}}
 
 .title-next{font-size:12px;color:#b9cffa;margin:8px 0;line-height:1.4}
+
+/* Tonight is a small shortcut, not a new navigation tab. */
+.tonight-shortcut{min-height:32px;font-size:11px;padding:5px 9px;border-radius:999px;white-space:nowrap;color:#ffda9c;border-color:#d9aa5e66}
+.personal-mode{gap:5px}.personal-mode .svc{padding:5px 9px;font-size:11px;min-height:34px}
+@media(max-width:380px){.brand-row{flex-wrap:wrap}.brand-actions{margin-left:auto;gap:2px}.tonight-shortcut{padding:4px 7px}.brand-actions .icon-button{min-width:36px;min-height:36px}}
