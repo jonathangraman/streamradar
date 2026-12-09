@@ -58,7 +58,9 @@ export default async function handler(req,res){
  // Personal-use feed: no TheSportsDB requests, keys, or paid subscription.
  try{
  const rows=[];let failed=0;
- try{
+ // Start independent league feeds together; only the NFL week lookup is dependent.
+ const otherLeaguesTask=Promise.allSettled([loadNhl(),loadMlb()]);
+ const nflTask=(async()=>{try{
  const fetchScoreboard=async params=>{const url=new URL('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard');for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);const response=await fetch(url,{signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('NFL schedule unavailable');const data=await response.json();if(!Array.isArray(data.events))throw Error('Invalid NFL schedule');return data;};
  const current=await fetchScoreboard({});
  const season=current.leagues?.[0]?.season?.year||current.season?.year;
@@ -78,12 +80,12 @@ export default async function handler(req,res){
  return [{...base,provider,network:n,expected:false,availability:provider==='paramount'?'Regional · local CBS':provider==='fox'?'Regional · local FOX':provider==='nflplus'?'Check eligible plan and device':provider==='espn'?'Check eligible ESPN plan':'National · check subscription'}];});
  rows.push(...(mapped.length?mapped:[{...base,provider:'unknown',availability:'Broadcast not yet confirmed'}]));
  }
- }catch{failed++;}
+ }catch{failed++;}})();
  // NBA: daily ESPN schedules, independent of NFL round and per-event API limits.
  const dayFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
  const nbaDays=Array.from({length:7},(_,i)=>dayFormat.format(new Date(Date.now()+i*86400000)).replace(/-/g,''));
  let officialRows=[],nbaOfficialStatus='unavailable';
- try{const response=await fetch('https://cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json',{signal:AbortSignal.timeout(6000)});if(!response.ok)throw Error('NBA upstream '+response.status);officialRows=normalizeNbaSchedule(await response.json());nbaOfficialStatus=officialRows.length?'available':'empty';}catch(e){nbaOfficialStatus=String(e.message||'unavailable').slice(0,100);}
+ const officialTask=(async()=>{try{const response=await fetch('https://cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json',{signal:AbortSignal.timeout(6000)});if(!response.ok)throw Error('NBA upstream '+response.status);officialRows=normalizeNbaSchedule(await response.json());nbaOfficialStatus=officialRows.length?'available':'empty';}catch(e){nbaOfficialStatus=String(e.message||'unavailable').slice(0,100);}})();
  const nbaResults=await Promise.allSettled(nbaDays.map(async day=>{
  const url=new URL('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard');url.searchParams.set('dates',day);
  const response=await fetch(url,{signal:AbortSignal.timeout(6000)});if(!response.ok)throw Error('NBA schedule unavailable');const data=await response.json();if(!Array.isArray(data.events))throw Error('Invalid NBA schedule');
@@ -101,6 +103,7 @@ export default async function handler(req,res){
  if(!mapped.length)return [{...base,provider:'unknown',availability:'Check NBA League Pass · eligibility unconfirmed'}];
  return mapped;
  });}));
+ await officialTask;
  const espnRows=nbaResults.flatMap(r=>r.status==='fulfilled'?r.value:[]);
  for(const result of nbaResults)if(result.status==='rejected')failed++;
  const gameKey=e=>e.title.split(/\s+vs\.?\s+/i).map(t=>t.trim().split(/\s+/).pop().toLowerCase()).join(':');
@@ -112,7 +115,7 @@ export default async function handler(req,res){
  rows.push(...confirmed);
  rows.push(...espnRows.filter(e=>!confirmed.some(o=>matches(o,e))));
  rows.push(...officialRows.filter(e=>e.provider==='unknown'&&!espnRows.some(o=>matches(o,e))));
- const otherLeagues=await Promise.allSettled([loadNhl(),loadMlb()]);
+ const otherLeagues=await otherLeaguesTask;await nflTask;
  const leagueStatus={};
  for(const [i,r] of otherLeagues.entries()){const name=['NHL','MLB'][i];leagueStatus[name]=r.status==='fulfilled'?{status:'available',games:new Set(r.value.map(e=>e.id)).size}:{status:'unavailable',reason:String(r.reason?.message||'Upstream unavailable').slice(0,100)};if(r.status==='fulfilled')rows.push(...r.value);else failed++;}
  const events=[...new Map(rows.filter(e=>e.provider!=='unknown'||!rows.some(x=>x.id===e.id&&x.provider!=='unknown')).map(e=>[e.id+':'+e.provider+(['regional','other'].includes(e.provider)||['NBA','NHL','MLB'].includes(e.broadcastSource)?':'+(e.network||'')+':'+(e.teamId||e.broadcastTeam||''):''),e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));

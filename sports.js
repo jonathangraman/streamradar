@@ -63,18 +63,31 @@ export function applyNhlMarket(events,teams){
  return events.flatMap(e=>{if(e.league!=='NHL'||!replacements.has(e.id))return [e];const rows=replacements.get(e.id);replacements.set(e.id,[]);return rows;});
 }
 
+// One ZIP lookup per market and freshness window across Sports and Upcoming.
+const zipRequests=new Map(),zipCache=new Map();
+async function marketRequest(path,zip){
+ const key=path+'?zip='+encodeURIComponent(zip),hit=zipCache.get(key);
+ if(hit&&Date.now()-hit.time<300000&&(!hit.data.expiresAt||Date.parse(hit.data.expiresAt)>Date.now()))return hit.data;
+ if(!zipRequests.has(key)){
+ const task=fetch(key,{signal:AbortSignal.timeout(8000)}).then(r=>{if(!r.ok)throw Error('Market unavailable');return r.json();}).then(data=>{if(data&&typeof data==='object'){zipCache.set(key,{data,time:Date.now()});while(zipCache.size>24)zipCache.delete(zipCache.keys().next().value);}return data;}).finally(()=>zipRequests.delete(key));
+ zipRequests.set(key,task);
+ }
+ return zipRequests.get(key);
+}
+const marketLookups=zip=>Promise.allSettled(['/api/nba-blackouts','/api/nfl-coverage','/api/nhl-blackouts'].map(path=>marketRequest(path,zip)));
+
 let cached, pending;
 async function schedule(){
  if(cached&&Date.now()-cached.time<300000)return cached.events;
- if(!pending)pending=fetch('/api/sports').then(r=>{if(!r.ok)throw Error('Schedule unavailable');return r.json();}).then(data=>{if(!Array.isArray(data.events))throw Error('Invalid schedule');cached={time:Date.now(),events:data.events};return data.events;}).finally(()=>pending=null);
+ if(!pending)pending=fetch('/api/sports',{signal:AbortSignal.timeout(20000)}).then(r=>{if(!r.ok)throw Error('Schedule unavailable');return r.json();}).then(data=>{if(!Array.isArray(data.events))throw Error('Invalid schedule');cached={time:Date.now(),events:data.events};return data.events;}).finally(()=>pending=null);
  return pending;
 }
 // Shared schedule and ZIP resolution for the personal calendar.
 export async function personalSports(prefs=readPersonal()){
- const rows=await schedule(),zip=readSportsZip();
+ const zip=readSportsZip();
+ const [rows,lookups]=await Promise.all([schedule(),zip?marketLookups(zip):Promise.resolve([])]);
  if(!zip)return groupFavoriteGames(rows,prefs);
- const get=async path=>{const r=await fetch(path+'?zip='+encodeURIComponent(zip),{signal:AbortSignal.timeout(8000)});return r.ok?r.json():null;};
- const [nba,nfl,nhl]=await Promise.allSettled([get('/api/nba-blackouts'),get('/api/nfl-coverage'),get('/api/nhl-blackouts')]);
+ const [nba,nfl,nhl]=lookups;
  const data=x=>x.status==='fulfilled'?x.value:null;
  let adjusted=applyNhlMarket(applyNflCoverage(rows,data(nfl)),data(nhl)?.teams);
  const nbaTeams=data(nba)?.teams||[];
@@ -97,8 +110,7 @@ export async function renderSports(target,provider='all',gameId=null){
  const localOnly=target.querySelector('[data-local-only]');let market=null,marketIds=new Set(),nflCoverage=null,nhlMarket=null,lookupRun=0,refresh=()=>{};
  const isLocal=e=>e.league==='NFL'?e.nflLocal===true:e.league==='NHL'?e.nhlLocal===true:e.league==='NBA'&&market!==null&&(e.homeTeamId&&e.awayTeamId?(marketIds.has(e.homeTeamId)||marketIds.has(e.awayTeamId)):e.title.split(/\s+vs\.?\s+/i).some(t=>market.includes(t.trim().split(/\s+/).pop().toLowerCase())));
  const showZip=async()=>{const run=++lookupRun,zip=zipInput.value;market=null;marketIds=new Set();nflCoverage=null;nhlMarket=null;localOnly.checked=false;localOnly.disabled=true;refresh();zipStatus.textContent=zip?'Checking local markets…':'';if(!zip)return;
-  const get=async path=>{const r=await fetch(path+'?zip='+encodeURIComponent(zip));if(!r.ok)throw Error();return r.json();};
-  const [nba,nfl,nhl]=await Promise.allSettled([get('/api/nba-blackouts'),get('/api/nfl-coverage'),get('/api/nhl-blackouts')]);
+  const [nba,nfl,nhl]=await marketLookups(zip);
   if(run!==lookupRun||zip!==zipInput.value)return;
   const labels=[];
   if(nba.status==='fulfilled'&&Array.isArray(nba.value.teams)){marketIds=new Set(nba.value.teams.map(t=>Number(t.teamId)));market=nba.value.teams.map(t=>String(t.name).toLowerCase());labels.push(market.length?nba.value.teams.map(t=>t.city+' '+String(t.name).replace(/^./,c=>c.toUpperCase())).join(', '):'No NBA local teams');}

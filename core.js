@@ -395,3 +395,27 @@ export function correctUSSeriesRelease(data,path,now=today()){
  if(out.next_episode_to_air?.season_number===entry.season&&out.next_episode_to_air.episode_number===1&&entry.start<=now&&(out.last_episode_to_air?.season_number||0)<entry.season){out.last_episode_to_air=out.next_episode_to_air;out.next_episode_to_air=null;}
  return out;
 }
+
+/** Bounded, TTL-based cache for public read-only requests. Coalesce identical
+ * requests with the same cancellation scope; one caller cannot abort another. */
+export function createRequestCache({limit=500,now=()=>Date.now()}={}){
+ const entries=new Map(),shared=new Map(),scoped=new WeakMap();
+ return async function request(key,load,{ttl=300000,signal}={}){
+  if(signal?.aborted)throw new DOMException('Request aborted','AbortError');
+  const hit=entries.get(key);
+  if(hit&&now()-hit.time<ttl){entries.delete(key);entries.set(key,hit);return structuredClone(hit.data);}
+  if(hit)entries.delete(key);
+  let pending=shared;
+  if(signal){if(!scoped.has(signal))scoped.set(signal,new Map());pending=scoped.get(signal);}
+  if(!pending.has(key)){
+   const task=Promise.resolve().then(load).then(data=>{
+    if(!signal?.aborted){entries.delete(key);entries.set(key,{time:now(),data});while(entries.size>limit)entries.delete(entries.keys().next().value);}
+    return data;
+   }).finally(()=>pending.delete(key));
+   pending.set(key,task);
+  }
+  const data=await pending.get(key);
+  if(signal?.aborted)throw new DOMException('Request aborted','AbortError');
+  return structuredClone(data);
+ };
+}
