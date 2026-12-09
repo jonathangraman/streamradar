@@ -18,28 +18,27 @@ export function applyNflCoverage(events,coverage,now=Date.now()){
  const groups=new Map();
  for(const e of events){if(e.league!=='NFL')continue;if(!groups.has(e.id))groups.set(e.id,[]);groups.get(e.id).push(e);}
  const replacements=new Map();
- const key=e=>e.title.split(/\s+vs\.?\s+/i).map(t=>t.trim().split(/\s+/).pop().toLowerCase()).join(':');
  const network=e=>e.provider==='paramount'?'cbs':e.provider==='fox'?'fox':null;
  for(const [id,rows] of groups){
   const e=rows[0],stamp=Date.parse(e.start);
   if(!Number.isFinite(stamp)||e.start.slice(0,10)!==coverage.date||rows.some(isNational))continue;
   const hour=Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hourCycle:'h23'}).format(new Date(stamp)));
   if(hour<13||hour>=17)continue;
-  const assignment=coverage.assignments.find(a=>['cbs','fox'].includes(a.network)&&(a.espnId&&rows.some(r=>r.espnEventId===a.espnId)||coverage.preview&&a.matchup===key(e)));
+  const assignment=coverage.assignments.find(a=>['cbs','fox'].includes(a.network)&&(a.espnId&&rows.some(r=>r.espnEventId===a.espnId)));
   if(assignment){
    const provider=assignment.network==='cbs'?'paramount':'fox';
    const station=[assignment.station,assignment.channel].filter(Boolean).join(' ');
-   const regional={...e,provider,network:assignment.network.toUpperCase(),availability:'Local market'+(station?' · '+station:'')+(coverage.preview?' · Preview data':'')+' · Check subscription',expected:false,nflLocal:true};
+   const regional={...e,provider,network:assignment.network.toUpperCase(),watchUrl:'',availability:'Local market'+(station?' · '+station:'')+(coverage.preview?' · Preview data':'')+' · Check subscription',expected:false,nflLocal:true};
    replacements.set(id,[regional,...rows.filter(x=>!network(x)&&!['unknown','sundayticket'].includes(x.provider)).map(x=>({...x,nflLocal:true}))]);
    continue;
   }
   const networks=[...new Set(rows.map(network).filter(Boolean))];
-  // An approved data feed requires an exact ESPN ID; fixture uses known matchup names.
-  if(networks.length!==1||coverage.complete?.[networks[0]]!==true||(!coverage.preview&&!rows.some(r=>r.espnEventId)))continue;
+  // Only classify out-of-market when the schedule has an exact ESPN game ID.
+  if(networks.length!==1||coverage.complete?.[networks[0]]!==true||!rows.some(r=>r.espnEventId))continue;
   const provider=networks[0]==='cbs'?'paramount':'fox';
   const original=rows.find(x=>x.provider===provider);
   if(!original||rows.some(x=>!network(x)&&!['unknown','sundayticket','nflplus'].includes(x.provider)))continue;
-  replacements.set(id,[{...original,provider:'sundayticket',network:'',availability:'Expected out of market · verify Sunday Ticket eligibility'+(coverage.preview?' · Preview data':''),expected:true,nflLocal:false}]);
+  replacements.set(id,[{...original,provider:'sundayticket',network:'',watchUrl:'',availability:'Expected out of market · verify Sunday Ticket eligibility'+(coverage.preview?' · Preview data':''),expected:true,nflLocal:false}]);
  }
  return events.flatMap(e=>{if(e.league!=='NFL'||!replacements.has(e.id))return [e];const out=replacements.get(e.id);replacements.set(e.id,[]);return out;});
 }
