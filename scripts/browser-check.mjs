@@ -184,6 +184,16 @@ await page.getByRole('button',{name:'FOR YOU',exact:true}).click();
 assert(await page.locator('.pick-services input[value="paramount"]').isChecked());
 console.log('PASS: personalization persistence, filters, favorite-game drilldown, ICS export and responsive checks at 320/390/412/1365 px.');
 
+// Verify opening a sports deep-link does not request the hidden Home catalog.
+const deepLink=await context.newPage(),startupRequests=[];
+deepLink.on('request',r=>{if(r.url().includes('/api/tmdb?'))startupRequests.push(new URL(r.url()).searchParams.get('path'));});
+await deepLink.goto(base+'/#sports');
+await deepLink.locator('[data-game-details="nhl-test-dal"]').waitFor();
+await deepLink.waitForTimeout(150);
+assert.equal(startupRequests.filter(p=>p?.startsWith('/discover/')||p?.startsWith('/watch/providers/')).length,0);
+console.log('PERF: Sports deep link issued zero Home discovery/provider requests');
+await deepLink.close();
+
 assert.deepEqual(errors,[]);
 await page.screenshot({path:process.env.BROWSER_SCREENSHOT||'/tmp/streamradar-mobile-check.png',fullPage:true});
 await context.close();await browser.close();server?.kill();console.log('PASS: mobile navigation, episode persistence, watchlist filters, backup import, upcoming streaming events, calendar download, detail date and no page errors.');
