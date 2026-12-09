@@ -360,3 +360,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 
 #storage-status:empty,#wl-status:empty,#calendar-status:empty,#ai-picks-status:empty,#account-message:empty{margin:0}
 .ai-picks-info{margin:8px 20px;font-size:12px;color:var(--text2)}.ai-picks-info summary{cursor:pointer}.ai-picks-info p{margin-top:6px;line-height:1.5}
+
+.sports-panel{padding:12px;max-width:850px;margin:auto}.sports-card{display:flex;flex-direction:column;gap:6px;padding:12px;margin:8px 0;border:1px solid #343943;border-radius:12px}.sports-card small{opacity:.75}.sports-card a{color:#8cc8ff}.sports-card strong{font-size:1rem}
