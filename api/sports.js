@@ -3,13 +3,13 @@ const channels={netflix:/^netflix$/i,prime:/^(amazon )?prime video$/i,peacock:/^
 export function normalizeBroadcast(row,now=Date.now()){
  const country=String(row.strCountry||'').trim();
  if(!/^(united states( of america)?|usa|us)$/i.test(country))return null;
- const provider=Object.keys(channels).find(k=>channels[k].test(String(row.strChannel||'').trim()));
+ const provider=Object.keys(channels).find(k=>channels[k].test(String(row.strChannel||'').trim().replace(/\s+(US|USA)$/i,'')));
  const league=String(row.strLeague||''),sport=String(row.strSport||'');
  const label=/^(NFL|NBA|WNBA|MLB|NHL|UFC|WWE|NASCAR)$/i.test(league)?league.toUpperCase():/formula 1/i.test(league)?'Formula 1':/college.*football|ncaa.*football/i.test(league)?'College football':/college.*basketball|ncaa.*basketball/i.test(league)?'College basketball':/soccer/i.test(sport)?'Soccer':/golf/i.test(sport)?'Golf':/tennis/i.test(sport)?'Tennis':null;
- const stamp=String(row.strTimestamp||''); // Do not infer timezone from a bare local time.
+ const stamp=String(row.strTimestamp||row.strTimeStamp||'').replace(' ','T').replace(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})$/,'$1Z'); // SportsDB UTC date/time convention observed in sample.
  const start=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/i.test(stamp)?Date.parse(stamp):NaN;
  const id=String(row.idEvent||'');
- if(!provider||!label||!/^\d+$/.test(id)||!row.strEvent||!Number.isFinite(start)||start<now||/cancel|postpon/i.test(row.strStatus||''))return null;
+ if(!provider||!label||!/^\d+$/.test(id)||!row.strEvent||!Number.isFinite(start)||start<now||(/cancel|postpon/i.test(row.strStatus||'')||row.strPostponed==='yes'))return null;
  return {id,title:String(row.strEvent),league:label,provider,region:'US',start:new Date(start).toISOString(),source:'https://www.thesportsdb.com/event/'+id};
 }
 export default async function handler(req,res){
@@ -18,12 +18,15 @@ export default async function handler(req,res){
  const key=process.env.SPORTSDB_API_KEY||'123';
  if(!/^[a-zA-Z0-9_-]+$/.test(key))return res.status(503).json({error:'Invalid sports configuration'});
  try{
- const url=new URL('https://www.thesportsdb.com/api/v1/json/'+key+'/eventstv.php');url.searchParams.set('c','United States');
- const upstream=await fetch(url,{signal:AbortSignal.timeout(10000)});
- if(!upstream.ok)return res.status(upstream.status===429?429:502).json({error:'Sports feed unavailable'});
- const data=await upstream.json();if(!Array.isArray(data.tvevents))return res.status(502).json({error:'Unexpected sports feed response'});
- const events=[...new Map(data.tvevents.map(row=>normalizeBroadcast(row)).filter(Boolean).map(e=>[e.id+':'+e.provider,e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
+ const get=async(path,params)=>{const url=new URL('https://www.thesportsdb.com/api/v1/json/'+key+'/'+path);for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);const response=await fetch(url,{signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('Upstream '+response.status);return response.json();};
+ const leagues=await Promise.allSettled(['4391','4387'].map(id=>get('eventsnextleague.php',{id})));
+ const games=leagues.flatMap(r=>r.status==='fulfilled'&&Array.isArray(r.value.events)?r.value.events.slice(0,5):[]);
+ if(leagues.every(r=>r.status==='rejected'))return res.status(502).json({error:'Sports schedules unavailable'});
+ const rows=[];let failed=leagues.filter(r=>r.status==='rejected').length;
+ for(let i=0;i<games.length;i+=3){const batch=await Promise.allSettled(games.slice(i,i+3).map(async game=>{if(!/^\d+$/.test(String(game.idEvent)))return [];const data=await get('lookuptv.php',{id:game.idEvent});if(data.tvevent===null)return [];if(!Array.isArray(data.tvevent))throw Error('Unexpected broadcast response');return data.tvevent.map(tv=>normalizeBroadcast({...game,...tv,strLeague:game.strLeague,strTimestamp:game.strTimestamp,strPostponed:game.strPostponed,strStatus:game.strStatus})).filter(Boolean);}));for(const result of batch){if(result.status==='fulfilled')rows.push(...result.value);else failed++;}}
+ if(failed&&rows.length===0)return res.status(502).json({error:'Broadcast lookups incomplete'});
+ const events=[...new Map(rows.map(e=>[e.id+':'+e.provider,e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
  res.setHeader('Cache-Control','public, s-maxage=900, stale-while-revalidate=300');
- return res.status(200).json({events,source:'TheSportsDB',development:true});
+ return res.status(200).json({events,source:'TheSportsDB',development:true,partial:failed>0});
  }catch{return res.status(502).json({error:'Sports feed unavailable'});}
 }
