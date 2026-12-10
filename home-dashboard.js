@@ -1,4 +1,4 @@
-import {normalize,keyOf,isEnglish,matchesReality,pickSubscriptionOffers,withVerifiedUSOffers,upcomingSeasonQuery,futureMovieQuery,movieStreamingEvents,matchesOriginalSeries,shiftedDate,serviceDefinitions,unseenTitles,activeVerifiedOffers,scheduledVerifiedReleases} from './core.js';
+import {isKidsTitle,filterKidsTitles,normalize,keyOf,isEnglish,matchesReality,pickSubscriptionOffers,withVerifiedUSOffers,upcomingSeasonQuery,futureMovieQuery,movieStreamingEvents,matchesOriginalSeries,shiftedDate,serviceDefinitions,unseenTitles,activeVerifiedOffers,scheduledVerifiedReleases} from './core.js';
 import {localDay,serviceChoices} from './personalization.js';
 export const homeSections=[
  {id:'tonight',label:'Tonight',hint:'Today’s releases & favorite teams'},
@@ -17,11 +17,11 @@ export function firstUnwatchedSeason(item,progress,date){
 export function nextUnwatchedEpisode(episodes,season,progress,date){
  return (episodes||[]).filter(e=>Number.isInteger(e.episode_number)&&e.episode_number>0&&dateOK(e.air_date,'0001-01-01',date)&&progress?.episodes?.[season+':'+e.episode_number]!==true).sort((a,b)=>a.episode_number-b.episode_number)[0]||null;
 }
-export async function loadDashboardSection({section,prefs,library,date,api,sports,hideWatched=true}){
+export async function loadDashboardSection({section,prefs,library,date,api,sports,hideWatched=true,hideKids=false}){
  let partial=false;
  const safe=async fn=>{try{return await fn();}catch{partial=true;return null;}};
  const map=async(items,fn)=>{let index=0,out=[];await Promise.all(Array.from({length:Math.min(3,items.length)},async()=>{while(index<items.length){const i=index++;out[i]=await safe(()=>fn(items[i]));}}));return out.filter(Boolean);};
- const get=async(path,type)=>{const d=await api(path);return playable((d.results||[]).map(x=>normalize(x,type)));};
+ const get=async(path,type)=>{const d=await api(path);return filterKidsTitles(playable((d.results||[]).map(x=>normalize(x,type))),hideKids);};
  const selected=prefs.services.filter(id=>serviceDefinitions.some(s=>s.id===id&&!['all','theaters'].includes(id)));
  if(section==='continue'){
   const tracked=Object.values(library.progress||{}).filter(p=>p.tracking&&p.item?.type==='tv').slice(0,8);
@@ -61,7 +61,7 @@ export async function loadDashboardSection({section,prefs,library,date,api,sport
  const candidates=unique([...saved.slice(0,8),...corrections,...(shows||[]).slice(0,8),...(movies||[]).slice(0,8)]).slice(0,26);
  const rows=await map(candidates,async candidate=>{
   const item=normalize(await api('/'+candidate.type+'/'+candidate.id+(candidate.type==='movie'?'?append_to_response=release_dates':'')),candidate.type);
-  if(!item||!isEnglish(item)||(!savedKeys.has(keyOf(item))&&!matchesReality(item,'exclude')))return null;
+  if(!item||!isEnglish(item)||(!savedKeys.has(keyOf(item))&&(!matchesReality(item,'exclude')||hideKids&&isKidsTitle(item))))return null;
   if(item.type==='movie'){
    const event=movieStreamingEvents(item,savedKeys.has(keyOf(item))?'all':selected,date,7).find(e=>dateOK(e.date,start,end));
    return event?{item:{...item,calendarEvent:event},date:event.date,label:(serviceChoices[event.service]||event.service)+' · Streaming release'}:null;

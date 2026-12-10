@@ -300,6 +300,12 @@ export function providerIds(catalog, service) {
   return catalog.filter(p=>defs.some(def=>def.match(p.provider_name))).map(p=>p.provider_id);
 }
 
+// TMDB Kids and Family classifications; animation alone is not children's content.
+export function isKidsTitle(item){
+ const ids=[...(Array.isArray(item?.genre_ids)?item.genre_ids:[]),...(Array.isArray(item?.genres)?item.genres.map(g=>g?.id):[])].map(Number);
+ return ids.includes(10762)||ids.includes(10751);
+}
+export function filterKidsTitles(titles,hide=false){return hide?titles.filter(item=>!isKidsTitle(item)):titles;}
 export function unseenTitles(titles,library,hide=true){const seen=new Set((library.seen||[]).map(keyOf));return hide?titles.filter(x=>!seen.has(keyOf(x))||hasNewEpisodes(x,library)):titles;}
 export function pickSubscriptionOffers(offers,services=[]){return (offers?.flatrate||[]).filter(p=>!services.length||services.some(id=>serviceDefinitions.find(s=>s.id===id)?.match(p.provider_name)));}
 
@@ -491,5 +497,5 @@ export function featuredSeason(date=today()){
 }
 export function seasonalQueries(collection,ids,page=1,date=today()){
  const def=seasonalCollections[collection];if(!def||!ids.length)return [];
- return def.queries.map(q=>new URLSearchParams({language:'en-US',with_original_language:'en',watch_region:'US',with_watch_providers:ids.join('|'),with_watch_monetization_types:'flatrate',sort_by:'popularity.desc','primary_release_date.lte':date,without_genres:'99',page,...q}));
+ return def.queries.map(q=>new URLSearchParams({language:'en-US',with_original_language:'en',watch_region:'US',with_watch_providers:ids.join('|'),with_watch_monetization_types:'flatrate',sort_by:'primary_release_date.desc','primary_release_date.lte':date,without_genres:'99',page,...q}));
 }

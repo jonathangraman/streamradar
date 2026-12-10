@@ -355,6 +355,63 @@ for(const width of [320,390,412,1365]){
 await theaterPage.close();
 console.log('PASS: popular theater defaults, limited/all filters, ranking and mobile layout.');
 
+// Hide kids is reversible, persisted, and does not treat animation as a kids genre.
+const kidsPage=await context.newPage();
+await kidsPage.route('**/api/tmdb?*',async r=>{
+ const q=new URL(r.request().url()).searchParams,p=q.get('path');
+ if(p==='/search/movie')return r.fulfill({json:{results:[{id:195001,title:'Family Test Movie',original_language:'en',release_date:day(-3),genre_ids:[10751,16]},{id:195002,title:'Adult Animated Test Movie',original_language:'en',release_date:day(-2),genre_ids:[16,27]}]}});
+ if(p==='/search/tv')return r.fulfill({json:{results:[{id:195003,name:'Kids Test Series',original_language:'en',first_air_date:day(-5),genre_ids:[10762]}]}});
+ return r.fallback();
+});
+await kidsPage.goto(base+'/#browse');
+await kidsPage.locator('#hide-kids').waitFor();
+assert.equal(await kidsPage.locator('#hide-kids').isChecked(),false);
+await kidsPage.locator('#home-search-input').fill('Test');
+await kidsPage.locator('#grid [data-key="movie:195001"]').waitFor();
+assert.equal(await kidsPage.locator('#grid [data-key="tv:195003"]').count(),1);
+await kidsPage.locator('#hide-kids').check();
+await kidsPage.getByText('1 matches',{exact:true}).waitFor();
+assert.equal(await kidsPage.locator('#grid [data-key="movie:195001"]').count(),0);
+assert.equal(await kidsPage.locator('#grid [data-key="tv:195003"]').count(),0);
+assert.equal(await kidsPage.locator('#grid [data-key="movie:195002"]').count(),1);
+await kidsPage.reload();await kidsPage.locator('#hide-kids').waitFor();
+assert.equal(await kidsPage.locator('#hide-kids').isChecked(),true);
+await kidsPage.locator('#home-search-input').fill('Test');
+await kidsPage.getByText('1 matches',{exact:true}).waitFor();
+await kidsPage.locator('#hide-kids').uncheck();
+await kidsPage.getByText('3 matches',{exact:true}).waitFor();
+assert.equal(await kidsPage.locator('#grid [data-key="movie:195001"]').count(),1);
+for(const width of [320,390,412,1365]){
+ await kidsPage.setViewportSize({width,height:844});
+ assert.equal(await kidsPage.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+}
+await kidsPage.close();
+console.log('PASS: Hide kids toggle, search filtering, adult animation retention, persistence and mobile layout.');
+
+// Seasonal collections use release dates for discovery and merge, not popularity.
+const seasonPage=await context.newPage();
+const seasonalFilms=[
+ {id:196001,title:'Old Holiday Favorite',popularity:900,original_language:'en',release_date:'1990-12-01',genre_ids:[35]},
+ {id:196002,title:'Newest Holiday Movie',popularity:1,original_language:'en',release_date:day(-1),genre_ids:[35]},
+ {id:196003,title:'Middle Holiday Movie',popularity:40,original_language:'en',release_date:'2024-12-01',genre_ids:[35]}
+];
+const seasonalRequests=[];
+await seasonPage.route('**/api/tmdb?*',async r=>{
+ const q=new URL(r.request().url()).searchParams,p=q.get('path');
+ if(p==='/discover/movie'&&q.get('with_keywords')==='207317'){
+  seasonalRequests.push(q.get('sort_by'));
+  return r.fulfill({json:{results:seasonalFilms,total_pages:1}});
+ }
+ return r.fallback();
+});
+await seasonPage.goto(base+'/#browse');
+await seasonPage.locator('#when').selectOption('season-christmas');
+await seasonPage.getByText('3 movies · Christmas movies',{exact:true}).waitFor();
+assert.deepEqual(await seasonPage.locator('#grid .card').evaluateAll(nodes=>nodes.map(n=>n.dataset.key)),['movie:196002','movie:196003','movie:196001']);
+assert(seasonalRequests.length>0&&seasonalRequests.every(x=>x==='primary_release_date.desc'));
+await seasonPage.close();
+console.log('PASS: seasonal discovery and displayed movies sorted newest release first.');
+
 assert.deepEqual(errors,[]);
 await page.screenshot({path:process.env.BROWSER_SCREENSHOT||'/tmp/streamradar-mobile-check.png',fullPage:true});
 await context.close();await browser.close();server?.kill();console.log('PASS: mobile navigation, episode persistence, watchlist filters, backup import, upcoming streaming events, calendar download, detail date and no page errors.');

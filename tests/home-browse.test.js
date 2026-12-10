@@ -20,7 +20,7 @@ test('seasonal collections promote in relevant months and use US subscription fi
  assert.equal(featuredSeason('2026-11-01'),'season-christmas');assert.equal(featuredSeason('2026-12-31'),'season-christmas');
  assert.equal(featuredSeason('2027-02-14'),'season-romance');assert.equal(featuredSeason('2027-03-01'),null);
  const christmas=seasonalQueries('season-christmas',[8,2616],2,'2026-12-10')[0];
- assert.equal(christmas.get('with_keywords'),'207317');assert.equal(christmas.get('with_watch_providers'),'8|2616');assert.equal(christmas.get('page'),'2');
+ assert.equal(christmas.get('with_keywords'),'207317');assert.equal(christmas.get('sort_by'),'primary_release_date.desc');assert.equal(christmas.get('with_watch_providers'),'8|2616');assert.equal(christmas.get('page'),'2');
  assert.equal(christmas.get('with_watch_monetization_types'),'flatrate');assert.equal(christmas.get('primary_release_date.lte'),'2026-12-10');
  assert.equal(seasonalQueries('season-halloween',[8]).length,2);assert.deepEqual(seasonalQueries('season-christmas',[]),[]);
  assert.deepEqual(parseRoute('#browse'),{view:'browse'});assert.deepEqual(parseRoute('#home'),{view:'home'});
