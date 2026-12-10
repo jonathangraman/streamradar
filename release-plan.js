@@ -41,3 +41,17 @@ export function formatDigitalQuote(quote){
  const prices=[];if(quote.rent?.length)prices.push('Rent from $'+Math.min(...quote.rent.map(x=>x.amount)).toFixed(2));
  return prices.join(' · ')||'Rental price unavailable';
 }
+
+// Listed dates do not independently confirm current local availability.
+export function releaseTimelineStages(plan={},now=today()){
+ const theater=validDate(plan.theaterDate)?plan.theaterDate:null;
+ const digital=(plan.digitalDates||[]).filter(validDate).sort();
+ const streaming=(plan.streaming||[]).filter(x=>validDate(x.date)).sort((a,b)=>a.date.localeCompare(b.date));
+ const next=dates=>dates.find(d=>d>=now)||dates.at(-1)||null;
+ const stream=streaming.find(x=>x.date>=now)||streaming.at(-1);
+ return [
+  {id:'theater',label:'Theaters',date:theater,status:theater?(theater>=now?'Scheduled':'Released'):'Unannounced'},
+  {id:'digital',label:'Digital rental',date:next(digital),status:digital.length?(digital.some(d=>d>=now)?'Scheduled':'Date listed'):'Unannounced'},
+  {id:'streaming',label:'Streaming',date:stream?.date||null,service:stream?.serviceName||plan.expected?.serviceName||'',status:streaming.length?(streaming.some(x=>x.date>=now)?'Scheduled':'Date listed'):plan.expected?'Expected':'Unannounced'}
+ ];
+}
