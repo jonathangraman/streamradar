@@ -32,12 +32,21 @@ export function lookupCoverage(zip,data=fixture,now=Date.now()){
  }
  return {status:assignments.length?'available':'unknown',dma,date,expiresAt:data.expiresAt,market:String(market.name||dma),preview:data===fixture,complete,assignments};
 }
+// An operator may supply dated, verified weekly records in advance. Only a
+// record for the nearest Sunday within its valid window is eligible.
+export function lookupCoverageWeeks(zip,data=fixture,now=Date.now()){
+ if(typeof zip!=='string'||!/^\d{5}$/.test(zip))return {status:'invalid'};
+ const weeks=Array.isArray(data?.weeks)?data.weeks:[data];
+ const candidates=weeks.map(w=>({w,result:lookupCoverage(zip,w,now)})).filter(({w,result})=>result.status==='available'||result.status==='unknown'&&/^\d{4}-\d{2}-\d{2}$/.test(w?.date||'')&&Date.parse(w.expiresAt)>now&&now>=Date.parse(w.date+'T00:00:00Z')-7*86400000).sort((a,b)=>a.w.date.localeCompare(b.w.date));
+ const selected=candidates[0];
+ return selected?{...selected.result,source:'https://www.nfl.com/ways-to-watch',checkedAt:selected.w.checkedAt||null}: {status:weeks.length?'expired':'unknown',source:'https://www.nfl.com/ways-to-watch'};
+}
 function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
  // Manual dated personal-use coverage; no automated third-party retrieval.
  try{
  const data=process.env.NFL_COVERAGE_JSON?JSON.parse(process.env.NFL_COVERAGE_JSON):fixture;
- const result=lookupCoverage(req.query.zip,data);
+ const result=lookupCoverageWeeks(req.query.zip,data);
  res.setHeader('Cache-Control','private, no-store');
  return res.status(result.status==='invalid'?400:200).json(result);
  }catch{return res.status(503).json({status:'unavailable'});}
