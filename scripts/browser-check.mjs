@@ -82,6 +82,18 @@ await page.locator('[data-episode="1:1"]').check();
 await page.getByRole('button',{name:'Add to watchlist',exact:true}).click();
 await page.getByRole('button',{name:'WATCHLIST',exact:true}).click();
 await page.locator('#wl-search').fill('Review');assert.equal(await page.locator('#wl-grid .card').count(),1);
+const watchlistTabs=page.getByRole('group',{name:'Watchlist views'});
+assert.equal(await watchlistTabs.getByRole('button',{name:'To Watch'}).getAttribute('aria-pressed'),'true');
+for(const width of [320,1365]){
+ await page.setViewportSize({width,height:915});
+ assert.equal(await page.locator('#v-watchlist').evaluate(node=>node.scrollWidth>node.clientWidth),false);
+ for(const selector of ['#wl-search','#wl-type','#wl-service','#wl-status-filter','#wl-sort']){
+  const control=page.locator(selector);
+  assert.equal(await control.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(36, 52, 76)');
+  assert((await control.boundingBox()).height>=44);
+ }
+}
+await page.setViewportSize({width:412,height:915});
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);assert((await page.locator('#wl-grid .card').first().boundingBox()).width<150);await page.screenshot({path:join(tmpdir(), "streamradar-watchlist-mobile.png"),fullPage:true});
 await page.setViewportSize({width:412,height:500});const watchlistHeaderTop=(await page.locator('#v-watchlist .wl-hdr').boundingBox()).y;assert(await page.locator('#v-watchlist').evaluate(el=>el.scrollHeight-el.clientHeight>50),'Watchlist fixture must have scrollable content');await page.locator('#v-watchlist').evaluate(el=>{el.scrollTop=160;});assert((await page.locator('#v-watchlist .wl-hdr').boundingBox()).y<watchlistHeaderTop-50);await page.locator('#v-watchlist').evaluate(el=>{el.scrollTop=0;});await page.setViewportSize({width:412,height:915});
 await page.locator('#wl-type').selectOption('movie');assert.equal(await page.locator('#wl-grid .card').count(),0);
