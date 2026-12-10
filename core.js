@@ -497,5 +497,5 @@ export function featuredSeason(date=today()){
 }
 export function seasonalQueries(collection,ids,page=1,date=today()){
  const def=seasonalCollections[collection];if(!def||!ids.length)return [];
- return def.queries.map(q=>new URLSearchParams({language:'en-US',with_original_language:'en',watch_region:'US',with_watch_providers:ids.join('|'),with_watch_monetization_types:'flatrate',sort_by:'popularity.desc','primary_release_date.lte':date,without_genres:'99',page,...q}));
+ return def.queries.map(q=>new URLSearchParams({language:'en-US',with_original_language:'en',watch_region:'US',with_watch_providers:ids.join('|'),with_watch_monetization_types:'flatrate',sort_by:'primary_release_date.desc','primary_release_date.lte':date,without_genres:'99',page,...q}));
 }

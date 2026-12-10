@@ -388,6 +388,30 @@ for(const width of [320,390,412,1365]){
 await kidsPage.close();
 console.log('PASS: Hide kids toggle, search filtering, adult animation retention, persistence and mobile layout.');
 
+// Seasonal collections use release dates for discovery and merge, not popularity.
+const seasonPage=await context.newPage();
+const seasonalFilms=[
+ {id:196001,title:'Old Holiday Favorite',popularity:900,original_language:'en',release_date:'1990-12-01',genre_ids:[35]},
+ {id:196002,title:'Newest Holiday Movie',popularity:1,original_language:'en',release_date:day(-1),genre_ids:[35]},
+ {id:196003,title:'Middle Holiday Movie',popularity:40,original_language:'en',release_date:'2024-12-01',genre_ids:[35]}
+];
+const seasonalRequests=[];
+await seasonPage.route('**/api/tmdb?*',async r=>{
+ const q=new URL(r.request().url()).searchParams,p=q.get('path');
+ if(p==='/discover/movie'&&q.get('with_keywords')==='207317'){
+  seasonalRequests.push(q.get('sort_by'));
+  return r.fulfill({json:{results:seasonalFilms,total_pages:1}});
+ }
+ return r.fallback();
+});
+await seasonPage.goto(base+'/#browse');
+await seasonPage.locator('#when').selectOption('season-christmas');
+await seasonPage.getByText('3 movies · Christmas movies',{exact:true}).waitFor();
+assert.deepEqual(await seasonPage.locator('#grid .card').evaluateAll(nodes=>nodes.map(n=>n.dataset.key)),['movie:196002','movie:196003','movie:196001']);
+assert(seasonalRequests.length>0&&seasonalRequests.every(x=>x==='primary_release_date.desc'));
+await seasonPage.close();
+console.log('PASS: seasonal discovery and displayed movies sorted newest release first.');
+
 assert.deepEqual(errors,[]);
 await page.screenshot({path:process.env.BROWSER_SCREENSHOT||'/tmp/streamradar-mobile-check.png',fullPage:true});
 await context.close();await browser.close();server?.kill();console.log('PASS: mobile navigation, episode persistence, watchlist filters, backup import, upcoming streaming events, calendar download, detail date and no page errors.');

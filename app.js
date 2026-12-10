@@ -328,7 +328,7 @@ async function loadSeasonal(more=false){
   }
   if(!current())return;
   page=scanned;totalPages=total;homeLoaded=true;
-  results=[...results,...added.values()].sort((a,b)=>(b.popularity||0)-(a.popularity||0));
+  results=[...results,...added.values()].sort(newestFirst);
   $('grid').innerHTML=visibleTitles(results).map(card).join('')||'<div class="empty">No matching seasonal subscription movies. Try another service or show watched titles.</div>';
   $('count-lbl').textContent=visibleTitles(results).length+' movies · '+seasonalCollections[collection].label+(partial?' · Some results unavailable':'');
   $('load-more').hidden=page>=totalPages;
