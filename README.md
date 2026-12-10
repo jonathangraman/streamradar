@@ -129,3 +129,13 @@ Output-rule sources reviewed October 29, 2026:
 - https://www.sonypictures.com/corp/press_releases/2026/0115
 - https://www.nbcuniversal.com/article/peacock-showcases-powerhouse-slate-todays-nbcuniversal-upfront
 Apple API reference: https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/index.html
+
+## NFL broadcast data
+
+The Sports API uses ESPN's NFL calendar and weekly scoreboards for the current week and the next 14 days. Match provider assignments using ESPN event IDs and kickoff dates in UTC. A single provider can supply an assignment with attribution. Independent agreement is shown as cross-verified. The protected health response reports disagreements.
+
+Use an isolated Supabase project for feature-branch verification. Apply the Sports cache migration there and set `SPORTS_SUPABASE_URL`, `SPORTS_SUPABASE_SECRET_KEY`, and `CRON_SECRET` in that environment. The cache retains up to 30 days of provider snapshots. The runtime reuses fresh snapshots and serves valid cached records during provider outages.
+
+Set the provider's `NFL_*_FEED_AUTHORIZED` switch to `true` when you have an authorized HTTPS feed URL. Each provider serves a normalized JSON snapshot with `checkedAt` and `records`. Each record has `espnEventId`, `date` (UTC `YYYY-MM-DD`), and optional `network`, `playByPlay`, `analyst`, and `reporters` fields. The Coverage Maps feed can also include `coverageWeeks`. Each week contains the Sunday `date`, `expiresAt`, `zipToDma`, and `markets`. Markets have a `name`, `complete` per network, and `cbs` and `fox` arrays of `[espnEventId, station, channel]`. Set `complete` only when the full market lineup for the network is known.
+
+`GET /api/sports-admin` reports provider health, last refresh, league status, and conflicts. `GET /api/sports-refresh` refreshes provider snapshots and records the run. Both require the `Authorization: Bearer <CRON_SECRET>` header. The Vercel schedule runs daily at 15:00 UTC on the production deployment once the feature is released. Invoke the protected refresh route directly for feature-branch verification.

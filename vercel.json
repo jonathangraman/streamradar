@@ -1,6 +1,7 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "public",
+  "crons": [{"path": "/api/sports-refresh", "schedule": "0 15 * * *"}],
   "functions": {
     "api/ai-picks.js": {
       "maxDuration": 90

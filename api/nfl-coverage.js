@@ -1,3 +1,5 @@
+import {loadNflFeeds} from '../lib/nfl-feed-store.js';
+import {NFL_SOURCES} from '../lib/nfl-broadcast-reconcile.js';
 import {protectApi} from '../lib/api-guard.js';
 // Preview-only NFL regional coverage. No live third-party scraping.
 // Authorized data can be supplied as NFL_COVERAGE_JSON (see schema below).
@@ -12,11 +14,11 @@ const fixture={
 // Config shape: {date,expiresAt,zipToDma,markets:{[dma]:{name,complete:{cbs,fox},
 // cbs:[[espnEventId,station,channel]],fox:[[espnEventId,station,channel]]}}.
 // Completeness must be explicitly confirmed per network; empty/missing data is unknown.
-export function lookupCoverage(zip,data=fixture,now=Date.now()){
+export function lookupCoverage(zip,data=fixture,now=Date.now(),leadDays=7){
  if(typeof zip!=='string'||!/^\d{5}$/.test(zip))return {status:'invalid'};
  const dma=Object.hasOwn(data?.zipToDma||{},zip)?String(data.zipToDma[zip]):null;
  const date=String(data?.date||'');
- if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||new Date(date+'T12:00:00Z').getUTCDay()!==0||!Number.isFinite(Date.parse(data?.expiresAt))||now>=Date.parse(data.expiresAt)||now<Date.parse(date+'T00:00:00Z')-7*86400000)return {status:'expired',dma};
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||new Date(date+'T12:00:00Z').getUTCDay()!==0||!Number.isFinite(Date.parse(data?.expiresAt))||now>=Date.parse(data.expiresAt)||now<Date.parse(date+'T00:00:00Z')-leadDays*86400000)return {status:'expired',dma};
  if(!dma||!/^\d{3}$/.test(dma))return {status:'unknown'};
  const market=Object.hasOwn(data.markets||{},dma)?data.markets[dma]:null;
  if(!market)return {status:'unknown',dma};
@@ -41,12 +43,23 @@ export function lookupCoverageWeeks(zip,data=fixture,now=Date.now()){
  const selected=candidates[0];
  return selected?{...selected.result,source:'https://www.nfl.com/ways-to-watch',checkedAt:selected.w.checkedAt||null}: {status:weeks.length?'expired':'unknown',source:'https://www.nfl.com/ways-to-watch'};
 }
-function handler(req,res){
+async function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
- // Manual dated personal-use coverage; no automated third-party retrieval.
+
  try{
+ const zip=req.query?.zip;
+ if(typeof zip!=='string'||!/^\d{5}$/.test(zip))return res.status(400).json({status:'invalid'});
+ const {feeds}=await loadNflFeeds();
+ const official=feeds.coverage;
+ const now=Date.now();
+ const weeks=(official?.coverageWeeks||[]).map(week=>lookupCoverage(zip,week,now,14))
+  .filter(week=>week.status==='available').sort((a,b)=>a.date.localeCompare(b.date))
+  .map(week=>({...week,checkedAt:official.checkedAt,source:NFL_SOURCES.coverage.url}));
  const data=process.env.NFL_COVERAGE_JSON?JSON.parse(process.env.NFL_COVERAGE_JSON):fixture;
- const result=lookupCoverageWeeks(req.query.zip,data);
+ const manual=lookupCoverageWeeks(zip,data,now);
+ if(manual.status==='available'&&!weeks.some(week=>week.date===manual.date))weeks.push(manual);
+ weeks.sort((a,b)=>a.date.localeCompare(b.date));
+ const result=weeks.length?{...weeks[0],weeks}:manual;
  res.setHeader('Cache-Control','private, no-store');
  return res.status(result.status==='invalid'?400:200).json(result);
  }catch{return res.status(503).json({status:'unavailable'});}
