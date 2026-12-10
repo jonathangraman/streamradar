@@ -630,3 +630,43 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid #9c
 #movie-chat-more[hidden]{display:none}
 #movie-chat-results .rec-card>.data-note{margin:0 0 10px}
 #movie-chat-results .rec-card>.data-note,#movie-chat-results .rec-why{overflow-wrap:anywhere}
+
+.wl-tabs{
+ display:grid;
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:4px;
+ margin:2px 14px 10px;
+ padding:4px;
+ border:1px solid #385270;
+ border-radius:12px;
+ background:#17263a;
+}
+.wl-tab{
+ min-height:44px;
+ padding:6px 4px;
+ background:transparent;
+ color:#c6d5ed;
+ border:1px solid transparent;
+ border-radius:8px;
+ line-height:1.2;
+}
+.wl-tab:hover{background:#22364f;color:#fff}
+.wl-tab.on,.wl-tab[aria-pressed="true"]{
+ background:#2c4a6e;
+ border-color:#6386b2;
+ color:#fff;
+}
+.watchlist-controls>label,.watchlist-controls .filter-row label{color:#c6d5ed}
+.watchlist-controls input[type=search],.watchlist-controls .filter-row select{
+ min-height:44px;
+ border:1px solid #4b6387;
+ border-radius:9px;
+ background:#24344c;
+ color:#f1f5ff;
+}
+.watchlist-controls input[type=search]::placeholder{color:#aebcd2}
+.wl-tab:focus-visible,.watchlist-controls input[type=search]:focus-visible{
+ outline:2px solid #9cc6ff;
+ outline-offset:2px;
+}
+@media(max-width:380px){.wl-tabs{margin-left:10px;margin-right:10px}}
