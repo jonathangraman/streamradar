@@ -176,6 +176,8 @@ await page.getByRole('button',{name:'BROWSE',exact:true}).click();await page.loc
 await page.reload();
 await page.locator('#svcs [data-service="mine"][aria-pressed="true"]').waitFor();
 await page.getByRole('button',{name:'SPORTS',exact:true}).click();
+assert.equal(await page.locator('[data-sport-league]').inputValue(),'NFL');
+await page.locator('[data-sport-league]').selectOption('NHL');
 await page.locator('[data-game-details="nhl-test-dal"]').waitFor();
 assert.equal(await page.locator('[data-sport-provider]').inputValue(),'mine');
 assert.equal(await page.locator('[data-game-details="nhl-test-ny"]').count(),0);
@@ -213,6 +215,8 @@ console.log('PASS: personalization persistence, filters, favorite-game drilldown
 const deepLink=await context.newPage(),startupRequests=[];
 deepLink.on('request',r=>{if(r.url().includes('/api/tmdb?'))startupRequests.push(new URL(r.url()).searchParams.get('path'));});
 await deepLink.goto(base+'/#sports');
+assert.equal(await deepLink.locator('[data-sport-league]').inputValue(),'NFL');
+await deepLink.locator('[data-sport-league]').selectOption('All leagues');
 await deepLink.locator('[data-game-details="nhl-test-dal"]').waitFor();
 await deepLink.waitForTimeout(150);
 assert.equal(startupRequests.filter(p=>p?.startsWith('/discover/')||p?.startsWith('/watch/providers/')).length,0);
@@ -228,7 +232,8 @@ const nflDate=nflSunday.toISOString().slice(0,10);
 const nflGame={...stars,id:'nfl-next-week',espnEventId:'12345',title:'Dallas Cowboys vs Philadelphia Eagles',
  league:'NFL',provider:'fox',network:'FOX',source:'https://www.espn.com/nfl/game/_/gameId/12345',start:nflSunday.toISOString(),
  broadcastCrew:{playByPlay:'Sample Play By Play',analyst:'Sample Analyst',source:'Programming Insider / Awful Announcing',crossVerified:true}};
-await nflPage.route('**/api/sports',r=>r.fulfill({json:{events:[nflGame]}}));
+const outOfMarketGame={...nflGame,id:'nfl-out-of-market',espnEventId:'67890',title:'Green Bay Packers vs Chicago Bears'};
+await nflPage.route('**/api/sports',r=>r.fulfill({json:{events:[nflGame,outOfMarketGame,stars]}}));
 await nflPage.route('**/api/nfl-coverage?*',r=>{
  const zip=new URL(r.request().url()).searchParams.get('zip');
  const week={status:'available',date:nflDate,expiresAt:new Date(nflSunday.getTime()+86400000).toISOString(),market:'Dallas–Fort Worth',
@@ -239,12 +244,21 @@ await nflPage.goto(base+'/#sports');
 await nflPage.locator('[data-sport-provider]').selectOption('all');
 const nflCard=nflPage.locator('[data-game-details="nfl-next-week"]');
 await nflCard.waitFor();
+assert.equal(await nflPage.locator('[data-sport-league]').inputValue(),'NFL');
+assert.equal(await nflPage.locator('[data-game-details="nhl-test-dal"]').count(),0);
 assert.match(await nflCard.innerText(),/Sample Play By Play/);
 assert.doesNotMatch(await nflCard.innerText(),/Local market/);
 const nflZip=nflPage.getByRole('textbox',{name:'US ZIP code'});
 await nflZip.fill('75025');
 await nflPage.locator('.sports-zip-form').getByRole('button',{name:'Save'}).click();
 await nflCard.getByText('Local market').waitFor();
+const outOfMarketCard=nflPage.locator('[data-game-details="nfl-out-of-market"]');
+assert.equal(await outOfMarketCard.locator('.sports-pills').innerText(),'FOX');
+await outOfMarketCard.click();
+const outOfMarketDialog=nflPage.getByRole('dialog',{name:'Game details'});
+assert.match(await outOfMarketDialog.innerText(),/FOX\s+Out of market/);
+assert.doesNotMatch(await outOfMarketDialog.innerText(),/Sunday Ticket/);
+await outOfMarketDialog.getByRole('button',{name:'Close'}).click();
 for(const width of [320,390,412,1365]){
  await nflPage.setViewportSize({width,height:844});
  await nflCard.click();
