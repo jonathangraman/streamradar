@@ -19,7 +19,7 @@ let personal=readPersonal(),dashboardSections=normalizeDashboard(readJSON('sr_da
 const catalogPersonal=()=>personal.services.filter(id=>serviceDefinitions.some(s=>s.id===id&&!['all','theaters'].includes(id)));
 const defaultService=()=>personal.only&&catalogPersonal().length?'mine':'all';
 service=defaultService();
-let catalogController=null,homeLoaded=false,homeScroll=0,dashboardScroll=0,searchResults=[],searchOfferText=new Map();
+let catalogController=null,homeLoaded=false,searchResults=[],searchOfferText=new Map();
 let hideWatched=preferences.hideWatched!==false,hideKids=preferences.hideKids===true;
 let scope=preferences.catalogScope==='catalog'?'catalog':'originals',reality='exclude';
 let pickMedia=['all','movie','tv'].includes(preferences.media)?preferences.media:'all',pickGenre=pickGenres.some(g=>g.id===preferences.genre)?preferences.genre:'all';
@@ -30,10 +30,10 @@ if(personal.only&&catalogPersonal().length)pickServices=catalogPersonal();
 function currentPreferences(){return normalizePreferences({personal,dashboard:dashboardSections,browse:{hideWatched,hideKids,catalogScope:scope,reality,media:pickMedia,genre:pickGenre,year:pickYear,services:pickServices}});}
 function persistPreferences(){const value=currentPreferences();if(accountState.user)preferenceSync.save(value);else writeGuestPreferences(localStorage,value);}
 const visibleTitles=titles=>filterKidsTitles(unseenTitles(titles,library,hideWatched),hideKids);
-function refreshHome(){if(route.view==='home'){renderHomeDashboard();return;}if(route.view!=='browse')return;const q=$('home-search-input').value.trim();if(q)search(q);else loadCatalog();}
+function refreshHome(){if(route.view==='home'){renderHomeDashboard();return;}if(route.view!=='browse')return;const q=$('home-search-input').value.trim();return q?search(q):loadCatalog();}
 
 const initialRoute=parseRoute(location.hash);
-let route={view:'home'},historyDepth=0,loading=false,toastTimer;
+let route={view:'home'},loading=false,toastTimer;
 const items=new Map(),cachedRequest=createRequestCache(),sequence=createSequence(),detailSequence=createSequence(),actorSequence=createSequence();
 const remember=item=>{const x=normalize(item);if(x){const merged=mergeRemembered(x,items.get(keyOf(x)));items.set(keyOf(x),merged);return merged;}return x;};
 const image=(path,size='w342')=> typeof path==='string'&&/^\/[\w.\/-]+$/.test(path)?IMG+size+path:'';
@@ -401,24 +401,161 @@ function openPersonalSettings(){
  $('personal-only').checked=draft.only;$('favorite-league').value='NFL';$('favorite-search').value='';renderTeams();
  $('favorite-league').onchange=renderTeams;$('favorite-search').oninput=renderTeams;
  form.onchange=e=>{const t=e.target,id=t.dataset.personalService,team=t.dataset.team;if(id)draft.services=t.checked?[...new Set([...draft.services,id])]:draft.services.filter(x=>x!==id);if(team){draft.favorites=t.checked?[...new Set([...draft.favorites,team])]:draft.favorites.filter(x=>x!==team);$('favorite-count').textContent=draft.favorites.length+' favorite teams';}};
- form.onsubmit=e=>{e.preventDefault();try{if(draftEpoch!==accountState.epoch)throw Error('Account changed. Reopen Settings.');draft.only=$('personal-only').checked;const nextPersonal=normalizePersonal(draft);dashboardSections=normalizeDashboard([...$('dashboard-options').querySelectorAll('input:checked')].map(x=>x.dataset.dashboardSection));personal=accountState.user?nextPersonal:savePersonal(nextPersonal);setActivePersonal(accountState.user?personal:null);service=defaultService();network='all';pickServices=catalogPersonal();persistPreferences();calendarFilters.service=personal.only&&catalogPersonal().length?'mine':'all';$('calendar-service').value=calendarFilters.service;personalGames=null;personalGamesRun++;personalGamesPending=false;homeLoaded=false;dialog.close();renderServices();if(route.view==='home'||route.view==='browse')refreshHome();else if(route.view==='sports')void renderSports($('sports-list'));else if(route.view==='calendar')renderCalendar();else if(route.view==='foryou')renderForYou();toast('Preferences saved.');}catch(err){toast(err.message||'Could not save preferences.');}};
- dialog.showModal();
+ form.onsubmit=e=>{e.preventDefault();try{if(draftEpoch!==accountState.epoch)throw Error('Account changed. Reopen Settings.');draft.only=$('personal-only').checked;const nextPersonal=normalizePersonal(draft);dashboardSections=normalizeDashboard([...$('dashboard-options').querySelectorAll('input:checked')].map(x=>x.dataset.dashboardSection));personal=accountState.user?nextPersonal:savePersonal(nextPersonal);setActivePersonal(accountState.user?personal:null);service=defaultService();network='all';pickServices=catalogPersonal();persistPreferences();calendarFilters.service=personal.only&&catalogPersonal().length?'mine':'all';$('calendar-service').value=calendarFilters.service;personalGames=null;personalGamesRun++;personalGamesPending=false;homeLoaded=false;dialog.close();renderServices();if(route.view==='home'||route.view==='browse')refreshHome();else if(route.view==='sports')void renderSports($('sports-list'),route.provider||'all',null,captureView().sports,showHistoryDialog);else if(route.view==='calendar')renderCalendar();else if(route.view==='foryou')renderForYou();toast('Preferences saved.');}catch(err){toast(err.message||'Could not save preferences.');}};
+ showHistoryDialog(dialog,()=>dialog.showModal());
 }
 
-function showRoute(next,push=true){
-  $('movie-journey-dialog')?.close?.();
-  if(push){historyDepth++;history.pushState({...next,depth:historyDepth},'','#'+next.view+(next.key?'/'+next.key:next.id?'/'+next.id:''));}
-  if(route.view==='browse'&&next.view!=='browse')homeScroll=$('home-scroll').scrollTop;
-  if(route.view==='home'&&next.view!=='home')dashboardScroll=$('dashboard-scroll').scrollTop;
-  route=next;detailSequence.next();actorSequence.next();
-  document.querySelectorAll('main.view').forEach(el=>{const active=el.id==='v-'+next.view;el.hidden=!active;el.inert=!active;});
-  document.querySelectorAll('.bnav-btn').forEach(b=>{const active=b.dataset.action===(next.view==='calendar'?'upcoming':next.view);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
-  if(next.view==='home'){renderHomeDashboard();requestAnimationFrame(()=>$('dashboard-scroll').scrollTop=dashboardScroll);}else if(next.view==='browse'){renderServices();if(!homeLoaded)refreshHome();else{renderActiveHome();requestAnimationFrame(()=>$('home-scroll').scrollTop=homeScroll);}}else if(next.view==='detail')loadDetail(next.key);else if(next.view==='actor')loadActor(next.id);else if(next.view==='watchlist')renderWatchlist();else if(next.view==='foryou')renderForYou();else if(next.view==='calendar'){if(next.mode==='tonight'){calendarMode='tonight';calendarDisplay='agenda';}renderCalendar();}else if(next.view==='sports')void renderSports($('sports-list'),next.provider||'all',next.gameId||null);
-  requestAnimationFrame(()=>{const heading=$('v-'+next.view).querySelector('h1, .back-control');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}});
+const scrollSelectors={
+ home:'#dashboard-scroll',browse:'#home-scroll',detail:'#det-inner',actor:'#actor-inner',
+ watchlist:'#v-watchlist',foryou:'#fy-inner',calendar:'#v-calendar > .grid-wrap',
+ sports:'#sports-list',about:'#v-about .about-content'
+};
+const watchControls={'wl-search':'query','wl-type':'type','wl-service':'service','wl-status-filter':'status','wl-sort':'sort'};
+const calendarControls={'calendar-month':'month','calendar-service':'service','calendar-type':'type','calendar-stage':'stage'};
+const navigationSnapshots=new Map(),dialogOpeners=new Map(),managedDialogs=new WeakSet();
+let navigationEntry=null;
+history.scrollRestoration='manual';
+
+function routeHash(next){
+ return '#'+next.view+(next.key?'/'+next.key:next.id?'/'+next.id:'');
 }
-function goBack(){if(historyDepth>0)history.back();else showRoute({view:'home'},false);}
-window.addEventListener('popstate',e=>{historyDepth=e.state?.depth||0;showRoute(e.state?.view?e.state:parseRoute(location.hash),false);});
-history.replaceState({...initialRoute,depth:0},'','#'+initialRoute.view+(initialRoute.key?'/'+initialRoute.key:initialRoute.id?'/'+initialRoute.id:''));
+function newNavigationEntry(next,depth){
+ return {...next,depth,navigationId:crypto.randomUUID()};
+}
+function captureView(){
+ const state={scroll:document.querySelector(scrollSelectors[route.view])?.scrollTop||0};
+ if(route.view==='browse')state.browse={service,kind,genre,when,network,scope,
+  query:$('home-search-input').value,controlsHidden:$('browse-controls').hidden,theaterRelease:$('theater-release').value,theaterOrder:$('theater-order').value};
+ if(route.view==='watchlist')state.watchlist={tab:wlTab,filters:{...watchFilters}};
+ if(route.view==='calendar')state.calendar={mode:calendarMode,display:calendarDisplay,filters:{...calendarFilters}};
+ if(route.view==='actor'&&$('actor-media'))state.actor={media:$('actor-media').value,sort:$('actor-sort').value,
+  search:$('actor-search').value,limit:Number($('actor-more').dataset.limit)};
+ if(route.view==='detail'&&$('episode-season'))state.episodeSeason=$('episode-season').value;
+ if(route.view==='sports'&&document.querySelector('[data-sport-league]')){
+  const get=selector=>$('sports-list').querySelector(selector);
+  state.sports={league:get('[data-sport-league]').value,service:get('[data-sport-provider]').value,
+   localOnly:get('[data-local-only]').checked,favoritesOnly:get('[data-favorites]').getAttribute('aria-pressed')==='true'};
+ }
+ return state;
+}
+function saveNavigation(persist=false){
+ if(!navigationEntry)return;
+ const snapshot=captureView();
+ navigationSnapshots.set(navigationEntry.navigationId,snapshot);
+ if(persist&&history.state?.navigationId===navigationEntry.navigationId){
+  history.replaceState({...navigationEntry,snapshot},'');
+ }
+}
+function restoreFilters(state){
+ if(state.browse){
+  const b=state.browse,search=$('home-search-input');
+  if(service!==b.service||kind!==b.kind||genre!==b.genre||when!==b.when||network!==b.network||scope!==b.scope||search.value!==b.query||$('theater-release').value!==b.theaterRelease||$('theater-order').value!==b.theaterOrder)homeLoaded=false;
+  ({service,kind,genre,when,network,scope}=b);
+  if(b.theaterRelease)$('theater-release').value=b.theaterRelease;
+  if(b.theaterOrder)$('theater-order').value=b.theaterOrder;
+  search.value=b.query;$('home-search-clear').hidden=!b.query;$('browse-controls').hidden=b.controlsHidden;
+ }
+ if(state.watchlist){
+  wlTab=state.watchlist.tab;watchFilters={...state.watchlist.filters};
+  for(const [id,field] of Object.entries(watchControls))$(id).value=watchFilters[field];
+ }
+ if(state.calendar){
+  ({mode:calendarMode,display:calendarDisplay,filters:calendarFilters}=state.calendar);
+  calendarFilters={...calendarFilters};
+  for(const [id,field] of Object.entries(calendarControls))if(id!=='calendar-month')$(id).value=calendarFilters[field];
+  $('calendar-saved').checked=calendarFilters.saved;
+ }
+}
+function showHistoryDialog(dialog,open){
+ if(!managedDialogs.has(dialog)){
+  managedDialogs.add(dialog);
+  dialog.addEventListener('close',()=>{
+   if(!dialog.open&&navigationEntry?.dialog&&dialogOpeners.get(navigationEntry.navigationId)?.dialog===dialog)history.back();
+  });
+ }
+ const current=dialogOpeners.get(navigationEntry.navigationId);
+ if(current?.dialog!==dialog){
+  saveNavigation(true);
+  navigationEntry={...newNavigationEntry(route,navigationEntry.depth+1),dialog:true};
+  dialogOpeners.set(navigationEntry.navigationId,{dialog,open});
+  history.pushState(navigationEntry,'',routeHash(route));
+ }
+ open();
+}
+function showRoute(next,push=true,destination=null){
+ const previous=navigationEntry;
+ if(push){
+  if(navigationEntry&&!navigationEntry.dialog&&Object.keys(next).every(key=>route[key]===next[key])&&Object.keys(route).length===Object.keys(next).length)return;
+  saveNavigation(true);
+  navigationEntry=newNavigationEntry(next,(previous?.depth||0)+1);
+  history.pushState(navigationEntry,'',routeHash(next));
+ }else navigationEntry=destination||newNavigationEntry(next,0);
+ const restoreDialog=dialogOpeners.get(navigationEntry.navigationId);
+ const reopen=restoreDialog?.dialog.isConnected?restoreDialog:null;
+ const priorDialog=previous&&dialogOpeners.get(previous.navigationId)?.dialog;
+ if(priorDialog?.open&&priorDialog!==reopen?.dialog)priorDialog.close();
+ if(route.view==='sports'&&next.view!=='sports')$('sports-list').querySelector('dialog[open]')?.close();
+ const state=navigationSnapshots.get(navigationEntry.navigationId)||navigationEntry.snapshot||{};
+ const samePage=previous&&(previous.dialog||navigationEntry.dialog)&&routeHash(route)===routeHash(next)&&route.gameId===next.gameId;
+ if(samePage){
+  if(reopen&&!reopen.dialog.open)reopen.open();
+  return;
+ }
+ restoreFilters(state);
+ route=next;detailSequence.next();actorSequence.next();
+ document.querySelectorAll('main.view').forEach(el=>{const active=el.id==='v-'+next.view;el.hidden=!active;el.inert=!active;});
+ document.querySelectorAll('.page-back').forEach(button=>{button.hidden=navigationEntry.depth===0;});
+ document.querySelectorAll('.bnav-btn').forEach(b=>{const active=b.dataset.action===(next.view==='calendar'?'upcoming':next.view);b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+ let rendered;
+ if(next.view==='home'){
+  renderHomeDashboard();
+  if(!state.scroll)document.querySelector(scrollSelectors.home).scrollTop=0;
+ }else if(next.view==='browse'){
+  if(next.mode==='trending'&&!state.browse){
+   service=catalogPersonal().length?'mine':'all';when='trend-day';network='all';kind='all';genre='all';reality='exclude';scope='catalog';
+   $('home-search-input').value='';$('home-search-clear').hidden=true;$('browse-controls').hidden=false;homeLoaded=false;
+  }
+  renderServices();
+  if(!homeLoaded)rendered=refreshHome();else renderActiveHome();
+ }else if(next.view==='detail')rendered=loadDetail(next.key,state.episodeSeason);
+ else if(next.view==='actor')rendered=loadActor(next.id,state.actor);
+ else if(next.view==='watchlist'){if(next.tab&&!state.watchlist)wlTab=next.tab;renderWatchlist();}
+ else if(next.view==='foryou')renderForYou();
+ else if(next.view==='calendar'){
+  if(next.mode&&!state.calendar){calendarMode=next.mode;calendarDisplay='agenda';}
+  renderCalendar();
+ }else if(next.view==='sports'&&!reopen)rendered=renderSports($('sports-list'),next.provider||'all',next.gameId||null,state.sports,showHistoryDialog);
+ void Promise.resolve(rendered).then(()=>{
+  if(route!==next)return;
+  const scroller=document.querySelector(scrollSelectors[next.view]);
+  if(scroller)scroller.scrollTop=state.scroll||0;
+  if(reopen&&!reopen.dialog.open)reopen.open();
+  const heading=$('v-'+next.view).querySelector('h1, .back-control');
+  if(heading&&!reopen?.dialog.open){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+ });
+}
+function goBack(){
+ if(navigationEntry?.depth>0)history.back();
+ else if(route.view!=='home'){
+  const home={view:'home'};
+  const entry=newNavigationEntry(home,0);
+  history.replaceState(entry,'',routeHash(home));
+  showRoute(home,false,entry);
+ }
+}
+function entryRoute(entry){
+ const {depth,navigationId,dialog,snapshot,...next}=entry;
+ return next;
+}
+window.addEventListener('popstate',event=>{
+ saveNavigation();
+ const entry=event.state?.navigationId?event.state:null;
+ const next=entry?.view?entryRoute(entry):parseRoute(location.hash);
+ showRoute(next,false,entry);
+});
+window.addEventListener('pagehide',()=>saveNavigation(true));
+const startupEntry=history.state?.navigationId&&routeHash(history.state)===location.hash?history.state:newNavigationEntry(initialRoute,Number(history.state?.depth)||0);
+history.replaceState(startupEntry,'',routeHash(initialRoute));
 
 function theaterPanelHTML(scope,editing=false){
   const form=!theaterZip||editing;
@@ -458,7 +595,7 @@ function compactSummary(value,limit,label){
  return '<div class="compact-summary"><p class="summary-copy">'+esc(lead)+(sentence>=limit*.55?'':'…')+'</p><details class="summary-more"><summary>'+esc(label)+'</summary><div class="summary-expanded">'+rest.split(/(?<=[.!?])\s+(?=[A-Z])/).reduce((a,s,i)=>{if(i%3===0)a.push(s);else a[a.length-1]+=' '+s;return a;},[]).map(p=>'<p>'+esc(p)+'</p>').join('')+'</div></details></div>';
 }
 
-async function loadDetail(key){
+async function loadDetail(key,episodeSeason){
   const journey=$('movie-journey');if(journey){journey.innerHTML='';delete journey.dataset.loaded;}
   const request=detailSequence.next();const [media,id]=String(key).split(':');if(!['movie','tv'].includes(media)||!/^\d+$/.test(id))return;
   $('det-inner').innerHTML='<button class="back-control" data-action="back">‹ Back</button><div class="loading">Loading title…</div>';$('det-inner').scrollTop=0;
@@ -469,7 +606,7 @@ async function loadDetail(key){
     const backdrop=image(raw.backdrop_path,'w780');
     $('det-inner').innerHTML=`<div class="title-top">${backdrop?`<img class="title-backdrop" src="${backdrop}" alt="" decoding="async">`:''}<div class="title-top-content"><button class="back-control" data-action="back">‹ Back</button><div class="title-identity"><div class="title-poster">${poster(item)}</div><div class="title-heading"><h1 class="det-title" tabindex="-1">${esc(item.title)}</h1><p class="det-meta">${[year,media==='tv'?'Series':'Movie',duration].filter(Boolean).map(esc).join(' · ')}</p><div class="card-tags">${tags(item)}</div><div class="genres">${(raw.genres||[]).map(g=>`<span class="gtag">${esc(g.name)}</span>`).join('')}</div></div></div></div></div><div class="det-body compact-detail">${compactSummary(raw.overview,350,'Full synopsis')}${raw.next_episode_to_air?.air_date?`<p class="title-next">Next episode · ${esc(formatDate(raw.next_episode_to_air.air_date))} · S${Number(raw.next_episode_to_air.season_number)} E${Number(raw.next_episode_to_air.episode_number)}</p>`:''}<div id="critic-scores" aria-live="polite"><p class="data-note">Loading critic scores…</p></div><h2 class="sec-lbl">Where to watch</h2><div id="detail-offers" aria-live="polite"><p class="data-note">Checking availability…</p></div><div id="detail-actions"></div>${(raw.credits?.cast||[]).length?`<h2 class="sec-lbl">Cast</h2><div class="cast-row">${raw.credits.cast.slice(0,20).map(a=>`<button class="cast-card" data-action="actor" data-id="${Number(a.id)}"><div class="cast-photo">${image(a.profile_path,'w185')?`<img src="${image(a.profile_path,'w185')}" alt="" loading="lazy">`:'🎭'}</div><div class="cast-name">${esc(a.name)}</div><div class="cast-char">${esc(a.character)}</div></button>`).join('')}</div>`:''}</div>`;
 
-    renderDetailActions();if(media==='tv'){document.getElementById('detail-actions').insertAdjacentHTML('afterend','<section id="episode-tracker" class="episode-tracker" aria-label="Episode progress"></section>');renderEpisodeTracker(item,request);}$('det-inner').querySelector('h1').focus({preventScroll:true});
+    renderDetailActions();if(media==='tv'){document.getElementById('detail-actions').insertAdjacentHTML('afterend','<section id="episode-tracker" class="episode-tracker" aria-label="Episode progress"></section>');renderEpisodeTracker(item,request,episodeSeason);}$('det-inner').querySelector('h1').focus({preventScroll:true});
     // Optional services must never block the primary title or each other.
     loadOffers(item,request);loadScores(item,request);
   }catch(e){if(detailSequence.current(request)){
@@ -526,16 +663,18 @@ async function loadScores(item,request){
     $('critic-scores').innerHTML=scores.length?`<div class="scores-row">${scores.map(r=>`<a class="score-pill score-${r.source}" href="${esc(links[r.source])}" target="_blank" rel="noopener noreferrer"><span class="score-icon" aria-hidden="true">${icons[r.source]}</span><span><span class="sp-lbl">${names[r.source][0]} <span aria-hidden="true">↗</span></span><span class="sp-val">${esc(r.value)}<small>${names[r.source][1]}</small></span></span></a>`).join('')}</div>`:'';
   }catch{if(detailSequence.current(request))$('critic-scores').innerHTML='<p class="data-note">Critic scores are temporarily unavailable.</p><button class="text-button" data-action="retry-scores">Retry scores</button>';}
 }
-async function loadActor(id){
+async function loadActor(id,state){
  const request=actorSequence.next();$('actor-inner').innerHTML='<button class="back-control" data-action="back">‹ Back</button><div class="loading">Loading actor…</div>';$('actor-inner').scrollTop=0;
  try{
   const [person,credits]=await Promise.all([api(`/person/${Number(id)}`),api(`/person/${Number(id)}/combined_credits`)]);if(!actorSequence.current(request))return;
   const byTitle=new Map();
   for(const raw of (credits.cast||[]).filter(isEnglish)){const item=normalize(raw,raw.media_type);if(!item)continue;const key=keyOf(item),prior=byTitle.get(key);if(!prior)byTitle.set(key,{...item,roles:item.character?[item.character]:[]});else if(item.character&&!prior.roles.includes(item.character))prior.roles.push(item.character);}
-  const films=[...byTitle.values()];let limit=24;
+  const films=[...byTitle.values()];let limit=state?.limit||24;
   $('actor-inner').innerHTML=`<button class="back-control" data-action="back">‹ Back</button><section class="person-header compact-person"><div class="person-portrait">${image(person.profile_path,'w185')?`<img src="${image(person.profile_path,'w185')}" alt="" decoding="async">`:'<span aria-hidden="true">🎭</span>'}</div><div class="person-identity"><p class="person-eyebrow">${esc(person.known_for_department||'Film & television')}</p><h1 tabindex="-1">${esc(person.name)}</h1>${person.birthday?`<p class="person-fact">Born ${esc(formatDate(person.birthday))}</p>`:''}${person.place_of_birth?`<p class="person-fact">${esc(person.place_of_birth)}</p>`:''}<p class="person-fact">${films.length} English-language screen credits</p></div></section>${person.biography?`<section class="actor-bio" aria-label="Biography">${compactSummary(person.biography,300,'Full biography')}</section>`:''}<div class="filmography-header"><h2>Filmography</h2><span id="actor-credit-count" aria-live="polite"></span></div><div class="actor-filters"><label><span class="sr-only">Credit type</span><select id="actor-media"><option value="all">All credits</option><option value="movie">Movies</option><option value="tv">Series</option></select></label><label><span class="sr-only">Sort credits</span><select id="actor-sort"><option value="newest">Newest</option><option value="popular">Popular</option><option value="oldest">Oldest</option></select></label><label class="actor-search"><span class="sr-only">Find a title</span><input id="actor-search" type="search" placeholder="Find a title…" maxlength="100"></label></div><div class="actor-credits" id="actor-credits"></div><button type="button" class="text-button actor-more" id="actor-more" hidden>Load more</button>`;
+  if(state){$('actor-media').value=state.media;$('actor-sort').value=state.sort;$('actor-search').value=state.search;}
   const render=()=>{
    if(!actorSequence.current(request))return;
+   $('actor-more').dataset.limit=String(limit);
    const media=$('actor-media').value,sort=$('actor-sort').value,q=$('actor-search').value.trim().toLowerCase();
    const rows=films.filter(x=>(media==='all'||x.type===media)&&(!q||x.title.toLowerCase().includes(q)||x.roles.some(r=>r.toLowerCase().includes(q)))).sort((a,b)=>sort==='popular'?(Number(b.popularity)||0)-(Number(a.popularity)||0)||b.date.localeCompare(a.date):sort==='oldest'?(a.date||'9999').localeCompare(b.date||'9999'):b.date.localeCompare(a.date));
    $('actor-credit-count').textContent=rows.length+' credits';$('actor-more').hidden=rows.length<=limit;
@@ -583,9 +722,9 @@ function renderActiveHome(){
  }else if(homeLoaded){$('grid').innerHTML=service==='theaters'?renderTheaterGrid(visibleTitles(results)):visibleTitles(results).map(card).join('');$('count-lbl').textContent=$('count-lbl').textContent.replace(/^\d+ titles/,visibleTitles(results).length+' titles');}
 }
 let episodeSequence=0,episodeItems=[];
-function renderEpisodeTracker(item,request){
+function renderEpisodeTracker(item,request,episodeSeason){
  const target=$('episode-tracker');if(!target)return;
- const seasons=(item.seasons||[]).filter(s=>s.season_number>0),selected=item.last_episode_to_air?.season_number||seasons.find(s=>s.air_date<=today())?.season_number||1;
+ const seasons=(item.seasons||[]).filter(s=>s.season_number>0),selected=seasons.some(s=>String(s.season_number)===episodeSeason)?Number(episodeSeason):item.last_episode_to_air?.season_number||seasons.find(s=>s.air_date<=today())?.season_number||1;
  target.innerHTML=`<h2>Episode progress</h2><label class="follow-series"><input type="checkbox" data-follow-series="${keyOf(item)}" ${library.progress?.[keyOf(item)]?.tracking?'checked':''}> Follow this series</label>${seasons.length?`<label for="episode-season">Season<select id="episode-season">${seasons.map(s=>`<option value="${s.season_number}" ${s.season_number===selected?'selected':''}>Season ${s.season_number}</option>`).join('')}</select></label><button class="text-button" data-action="episodes-caught-up" data-key="${keyOf(item)}">Mark aired episodes watched</button><p id="episode-summary" role="status"></p><div id="episode-list"></div>`:'<p>No season details are available yet.</p>'}`;
  if(seasons.length){$('episode-season').addEventListener('change',()=>loadEpisodeSeason(item,Number($('episode-season').value),request));void loadEpisodeSeason(item,selected,request);}
 }
@@ -822,8 +961,9 @@ function renderMovieJourney(item){
   return '<li class="journey-step stage-'+s.id+'"><span class="journey-step-icon">'+journeyIcons[s.id]+'</span><div class="journey-step-copy"><div class="journey-step-head"><strong>'+esc(s.label)+'</strong><span class="journey-status">'+esc(s.status)+'</span></div><div class="journey-step-date">'+esc(s.date?formatDate(s.date):'Date unannounced')+'</div>'+detail+'</div></li>';
  }).join('')+'</ol>';
 }
-async function openMovieJourney(item){
+async function openMovieJourney(item,restoring=false){
  if(!item||!showMovieJourney(item))return;
+ if(!restoring&&!$('movie-journey-dialog').open){showHistoryDialog($('movie-journey-dialog'),()=>void openMovieJourney(item,true));return;}
  journeyItem=item;const run=++journeyRun,epoch=accountState.epoch,dialog=$('movie-journey-dialog'),target=$('movie-journey');
  const current=()=>journeyRun===run&&accountState.epoch===epoch&&dialog.open&&journeyItem?.id===item.id;
  $('movie-journey-title').textContent=item.title;$('journey-meta').textContent=[item.date?.slice(0,4),'Movie'].filter(Boolean).join(' · ');
@@ -936,7 +1076,7 @@ document.addEventListener('click',async event=>{
     else if(a==='episodes-caught-up'){const item=items.get(key);save(setEpisodeProgress(library,item,episodeItems.filter(e=>e.air_date&&e.air_date<=today()),true));renderEpisodes(item);toast('Episode progress saved.');}
     else if(a==='change-zip'){const panel=b.closest('[data-theater-scope]');panel.innerHTML=theaterPanelHTML(panel.dataset.theaterScope,true);panel.querySelector('input').focus();}
     else if(a==='detail')showRoute({view:'detail',key});else if(a==='actor')showRoute({view:'actor',id:Number(b.dataset.id)});
-    else if(a==='settings')openPersonalSettings();else if(a==='settings-account'){$('personal-settings').close();document.querySelector('[data-account-open]')?.click();}else if(a==='settings-about'){$('personal-settings').close();showRoute({view:'about'});}else if(a==='close-settings')$('personal-settings').close();else if(a==='personal-game')showRoute({view:'sports',gameId:b.dataset.gameId});else if(a==='dashboard-retry'){const node=b.closest('details');if(node)void populateDashboard(node,true);}else if(a==='dashboard-all'){const id=b.dataset.section;if(id==='tonight'){calendarMode='tonight';showRoute({view:'calendar',mode:'tonight'});}else if(id==='continue'){wlTab='tracking';showRoute({view:'watchlist'});}else if(id==='soon'){calendarMode='week';calendarDisplay='agenda';showRoute({view:'calendar'});}else if(id==='trending'){service=catalogPersonal().length?'mine':'all';when='trend-day';network='all';kind='all';genre='all';reality='exclude';scope='catalog';$('home-search-input').value='';$('home-search-clear').hidden=true;$('browse-controls').hidden=false;homeLoaded=false;homeScroll=0;showRoute({view:'browse'});}}else if(a==='personal-export')exportPersonalCalendar();else if(a==='calendar-display'){calendarDisplay=b.dataset.mode;renderCalendar();}else if(a==='calendar-mode'){calendarMode=b.dataset.mode;renderCalendar();}else if(a==='tonight'){calendarMode='tonight';showRoute({view:'calendar',mode:'tonight'});}else if(a==='upcoming')showRoute({view:'calendar'});else if(a==='browse-search'){showRoute({view:'browse'});$('home-search-input').focus();}else if(a==='seasonal'){when=b.dataset.season;network='all';renderServices();loadCatalog();}else if(['home','browse','watchlist','foryou','about','sports'].includes(a))showRoute({view:a});else if(a==='back')goBack();
+    else if(a==='settings')openPersonalSettings();else if(a==='settings-account'){document.querySelector('[data-account-open]')?.click();}else if(a==='settings-about'){showRoute({view:'about'});}else if(a==='close-settings')$('personal-settings').close();else if(a==='personal-game')showRoute({view:'sports',gameId:b.dataset.gameId});else if(a==='dashboard-retry'){const node=b.closest('details');if(node)void populateDashboard(node,true);}else if(a==='dashboard-all'){const id=b.dataset.section;if(id==='tonight'){showRoute({view:'calendar',mode:'tonight'});}else if(id==='continue'){showRoute({view:'watchlist',tab:'tracking'});}else if(id==='soon'){showRoute({view:'calendar',mode:'week'});}else if(id==='trending'){showRoute({view:'browse',mode:'trending'});}}else if(a==='personal-export')exportPersonalCalendar();else if(a==='calendar-display'){calendarDisplay=b.dataset.mode;renderCalendar();}else if(a==='calendar-mode'){calendarMode=b.dataset.mode;renderCalendar();}else if(a==='tonight'){showRoute({view:'calendar',mode:'tonight'});}else if(a==='upcoming')showRoute({view:'calendar'});else if(a==='browse-search'){showRoute({view:'browse'});$('home-search-input').focus();}else if(a==='seasonal'){when=b.dataset.season;network='all';renderServices();loadCatalog();}else if(['home','browse','watchlist','foryou','about','sports'].includes(a))showRoute({view:a});else if(a==='back')goBack();
     else if(['watch','seen','remove-seen','rate','dismiss'].includes(a))mutate(a,key,Number(b.dataset.stars));
     else if(a==='service'){service=b.dataset.service;network='all';if(service==='theaters'){type='movie';kind='movie';}renderServices();loadCatalog();}
     else if(a==='type'){type=b.dataset.type;renderServices();loadCatalog();}
@@ -955,9 +1095,9 @@ document.addEventListener('click',async event=>{
 });
 $('calendar-service').innerHTML='<option value="all">All services</option><option value="mine">My services</option><option value="digital">Digital rental</option><option value="theaters">Theaters</option>'+serviceDefinitions.filter(s=>!['all','theaters'].includes(s.id)).map(s=>`<option value="${s.id}">${esc(s.label)}</option>`).join('');
 $('calendar-service').value=calendarFilters.service;
-for(const [id,field] of [['calendar-month','month'],['calendar-service','service'],['calendar-type','type'],['calendar-stage','stage']])$(id).addEventListener('change',event=>{calendarFilters[field]=event.target.value;renderCalendar();});
+for(const [id,field] of Object.entries(calendarControls))$(id).addEventListener('change',event=>{calendarFilters[field]=event.target.value;renderCalendar();});
 $('calendar-saved').addEventListener('change',event=>{calendarFilters.saved=event.target.checked;renderCalendar();});
-for(const [id,field] of [['wl-search','query'],['wl-type','type'],['wl-service','service'],['wl-status-filter','status'],['wl-sort','sort']])$(id).addEventListener(field==='query'?'input':'change',event=>{watchFilters[field]=event.target.value;renderWatchlist();});
+for(const [id,field] of Object.entries(watchControls))$(id).addEventListener(field==='query'?'input':'change',event=>{watchFilters[field]=event.target.value;renderWatchlist();});
 $('wl-service').innerHTML='<option value="all">All services</option>'+serviceDefinitions.filter(s=>!['all','theaters'].includes(s.id)).map(s=>`<option value="${s.id}">${esc(s.label)}</option>`).join('');
 document.addEventListener('change',event=>{
  const checkbox=event.target;if(checkbox.dataset.followSeries){const item=items.get(checkbox.dataset.followSeries);try{const next=setEpisodeProgress(library,item,[]);next.progress[keyOf(item)].tracking=checkbox.checked;save(next);toast(checkbox.checked?'Following series.':'Series unfollowed.');}catch(e){checkbox.checked=!checkbox.checked;toast(e.message);}}
@@ -1032,13 +1172,13 @@ function applySyncedPreferences(value,signedIn){
  $('hide-watched').checked=hideWatched;$('hide-kids').checked=hideKids;
  if(personalChanged){service=defaultService();network='all';calendarFilters.service=personal.only&&catalogPersonal().length?'mine':'all';$('calendar-service').value=calendarFilters.service;personalGames=null;personalGamesRun++;personalGamesPending=false;}
  homeLoaded=false;renderServices();
- if(route.view==='home'||route.view==='browse')refreshHome();else if(route.view==='sports')void renderSports($('sports-list'));else if(route.view==='calendar')renderCalendar();else if(route.view==='foryou')renderForYou();
+ if(route.view==='home'||route.view==='browse')refreshHome();else if(route.view==='sports')void renderSports($('sports-list'),route.provider||'all',null,captureView().sports,showHistoryDialog);else if(route.view==='calendar')renderCalendar();else if(route.view==='foryou')renderForYou();
 }
 const preferenceSync=new PreferenceSync({client:accountClient,storage:localStorage,onChange:applySyncedPreferences,onStatus:text=>{preferenceStatus=text;const node=$('personal-sync-status');if(node)node.textContent=text;}});
 
-loadLibrary();similarSeed=library.recommendationSeed||null;renderServices();showRoute(initialRoute,false);
+loadLibrary();similarSeed=library.recommendationSeed||null;renderServices();showRoute(entryRoute(startupEntry),false,startupEntry);
 await importLegacy();
-mountAccounts({onIdentityChange:user=>preferenceSync.select(user),onPreferencesRefresh:()=>preferenceSync.refresh(),readGuest:()=>{const saved=readJSON('sr_library_v2',null);return readGuestLibrary(localStorage,saved?validLibrary(saved):migrateLegacy(readJSON('sr_wl',[]),readJSON('sr_seen',[]),readJSON('sr_ratings',{})));},validateLibrary:validLibrary,toast,setLibrary:next=>{
+mountAccounts({openDialog:showHistoryDialog,onIdentityChange:user=>preferenceSync.select(user),onPreferencesRefresh:()=>preferenceSync.refresh(),readGuest:()=>{const saved=readJSON('sr_library_v2',null);return readGuestLibrary(localStorage,saved?validLibrary(saved):migrateLegacy(readJSON('sr_wl',[]),readJSON('sr_seen',[]),readJSON('sr_ratings',{})));},validateLibrary:validLibrary,toast,setLibrary:next=>{
   library=next;if(metadataEpoch!==accountState.epoch){metadataEpoch=accountState.epoch;watchMetadata.clear();$('wl-status').textContent='';calendarPlans.clear();calendarEntries=[];calendarLoaded=false;calendarRun++;calendarBusy=false;}similarSeed=next.recommendationSeed||null;[...library.watchlist,...library.seen,...library.recs].forEach(remember);
   if(route.view==='watchlist')renderWatchlist();else if(route.view==='foryou')renderForYou();else if(route.view==='detail'){renderDetailActions();if(detailItem?.type==='tv')renderEpisodes(detailItem);}else if(route.view==='home')renderHomeDashboard();else if(route.view==='browse')renderActiveHome();else if(route.view==='calendar')renderCalendar();
 }});

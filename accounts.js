@@ -3,7 +3,7 @@ import {CloudLibrary,mergeGuestLibrary} from './library-sync.js';
 import {emptyLibrary,escapeHTML as esc} from './core.js';
 
 export const accountState={user:null,cloud:null,epoch:0};
-export function mountAccounts({readGuest,setLibrary,validateLibrary,toast,onIdentityChange=()=>{},onPreferencesRefresh=()=>{}}){
+export function mountAccounts({readGuest,setLibrary,validateLibrary,toast,onIdentityChange=()=>{},onPreferencesRefresh=()=>{},openDialog=(dialog,open)=>open()}){
   const dialog=document.getElementById('account-dialog'),content=document.getElementById('account-content');
   let mode=recoveryRequested?'password':'signin',status='',busy=false,identity,googleEnabled=false;
   const message=text=>{const target=document.getElementById('account-message');if(target)target.textContent=text;};
@@ -33,7 +33,7 @@ export function mountAccounts({readGuest,setLibrary,validateLibrary,toast,onIden
     render();
   }
   document.addEventListener('click',async event=>{
-    if(event.target.closest('[data-account-open]')){mode=recoveryRequested&&mode==='password'?'password':'signin';render();dialog.showModal();return;}
+    if(event.target.closest('[data-account-open]')){mode=recoveryRequested&&mode==='password'?'password':'signin';render();openDialog(dialog,()=>dialog.showModal());return;}
     if(event.target.closest('[data-account-close]')){dialog.close();return;}
     const action=event.target.closest('[data-account-action]')?.dataset.accountAction;
     if(!action||busy)return;
