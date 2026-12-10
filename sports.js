@@ -50,7 +50,7 @@ export function applyNflCoverage(events,coverage,now=Date.now()){
 
 // Only verified NHL ZIP territories are used to remove out-of-market options.
 export function markUnconfirmedNflCoverage(events){
- return events.map(e=>e.league==='NFL'&&['paramount','fox'].includes(e.provider)&&!e.nflLocal?{...e,expected:false,availability:'Local availability unconfirmed'}:e);
+ return events.map(e=>e.league==='NFL'&&['paramount','fox'].includes(e.provider)&&!e.nflLocal?{...e,expected:true,availability:'Regional broadcast · ZIP availability unconfirmed'}:e);
 }
 export function applyNhlMarket(events,teams){
  if(!Array.isArray(teams)||!teams.length)return events;
