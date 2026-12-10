@@ -69,7 +69,13 @@ async function handler(req,res){
  const week=current.week?.number||current.leagues?.[0]?.calendar?.find(x=>x.entries?.some(y=>Date.parse(y.startDate)<=Date.now()&&Date.parse(y.endDate)>=Date.now()))?.entries?.find(y=>Date.parse(y.startDate)<=Date.now()&&Date.parse(y.endDate)>=Date.now())?.value;
  const seasonType=current.season?.type||current.leagues?.[0]?.season?.type?.type||2;
  const data=season&&week?await fetchScoreboard({dates:String(season),week:String(week),seasontype:String(seasonType)}).catch(()=>current):current;
- for(const event of data.events){
+ // Fetch the rolling upcoming window separately so next-week games are not omitted.
+ const day=new Date(),end=new Date(Date.now()+14*86400000);
+ const compact=d=>d.toISOString().slice(0,10).replace(/-/g,'');
+ const future=await fetchScoreboard({dates:compact(day)+'-'+compact(end),limit:'100'}).catch(()=>null);
+ if(!future)nflStatus='partial';
+ const nflEvents=[...new Map([...data.events,...(future?.events||[])].map(e=>[String(e.id),e])).values()];
+ for(const event of nflEvents){
  const c=event.competitions?.[0],home=c?.competitors?.find(t=>t.homeAway==='home')?.team,away=c?.competitors?.find(t=>t.homeAway==='away')?.team;
  const id=String(event.id||''),start=Date.parse(c?.date||event.date);
  if(!home?.displayName||!away?.displayName||!Number.isFinite(start)||!/^\d+$/.test(id)||/cancel|postpon/i.test(c?.status?.type?.name||''))continue;
@@ -120,10 +126,17 @@ async function handler(req,res){
  for(const [i,r] of otherLeagues.entries()){const name=['NHL','MLB'][i];leagueStatus[name]=r.status==='fulfilled'?{status:'available',games:new Set(r.value.map(e=>e.id)).size}:{status:'unavailable',reason:String(r.reason?.message||'Upstream unavailable').slice(0,100)};if(r.status==='fulfilled')rows.push(...r.value);else failed++;}
  let weeklyCrew=null;try{if(process.env.NFL_BROADCAST_CREW_JSON)weeklyCrew=JSON.parse(process.env.NFL_BROADCAST_CREW_JSON);}catch{}
  let reconciled={records:{},conflicts:[]};try{if(process.env.NFL_VERIFIED_FEEDS_JSON)reconciled=reconcileNflBroadcasts(rows,JSON.parse(process.env.NFL_VERIFIED_FEEDS_JSON));}catch{}
+ // Supplement missing network assignments only; do not override known schedule data on disagreement.
+ const providerByNetwork={CBS:'paramount',FOX:'fox',NBC:'peacock',ABC:'espn',ESPN:'espn','ESPN+':'espn','Prime Video':'prime',Peacock:'peacock',Netflix:'netflix','NFL Network':'nflplus'};
+ for(const row of [...rows]){
+  const record=row.league==='NFL'?reconciled.records[row.espnEventId]:null;
+  if(row.provider!=='unknown'||!record?.network||!providerByNetwork[record.network])continue;
+  rows.push({...row,provider:providerByNetwork[record.network],network:record.network,expected:false,availability:['CBS','FOX'].includes(record.network)?'Regional broadcast':'Check subscription',broadcastSource:'Verified NFL feed'});
+ }
  const events=[...new Map(rows.filter(e=>e.provider!=='unknown'||!rows.some(x=>x.id===e.id&&x.provider!=='unknown')).map(e=>[e.id+':'+e.provider+(['regional','other'].includes(e.provider)||['NBA','NHL','MLB'].includes(e.broadcastSource)?':'+(e.network||'')+':'+(e.teamId||e.broadcastTeam||''):''),e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
  for(const name of ['NFL','NBA'])leagueStatus[name].games=new Set(events.filter(e=>e.league===name).map(e=>e.id)).size;
  res.setHeader('Cache-Control',failed?'public, s-maxage=60, stale-while-revalidate=60':'public, s-maxage=300, stale-while-revalidate=120');
- return res.status(200).json({events:events.map(e=>{const broadcastCrew=nflBroadcastCrew(e,{...weeklyCrew,...reconciled.records});return broadcastCrew?{...e,broadcastCrew}:e;}),source:'ESPN / NBA / NHL / MLB',leagueStatus,nbaOfficialStatus,nbaSnapshotUsed:officialRows.some(e=>e.broadcastSource==='NBA snapshot'),personalUse:true,fetchedAt:new Date().toISOString(),partial:failed>0});
+ return res.status(200).json({events:events.map(e=>{const broadcastCrew=nflBroadcastCrew(e,{...weeklyCrew,...reconciled.records});return broadcastCrew?{...e,broadcastCrew}:e;}),source:'ESPN / NBA / NHL / MLB',leagueStatus,nflBroadcastHealth:{verifiedGames:Object.keys(reconciled.records).length,conflicts:reconciled.conflicts.length},nbaOfficialStatus,nbaSnapshotUsed:officialRows.some(e=>e.broadcastSource==='NBA snapshot'),personalUse:true,fetchedAt:new Date().toISOString(),partial:failed>0});
  }catch{return res.status(502).json({error:'Sports feed unavailable'});}
 }
 
