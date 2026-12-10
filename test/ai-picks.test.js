@@ -70,3 +70,34 @@ test('runtime AI kill switch stops generation and quota claims',async()=>{
  try{const f=fixture();assert.equal((await f.run()).code,503);assert.equal(f.calls.quota,0);assert.equal(f.calls.generate,0);}
  finally{if(old===undefined)delete process.env.AI_PICKS_ENABLED;else process.env.AI_PICKS_ENABLED=old;}
 });
+
+test('movie chat uses only the conversation, shares AI quota, and verifies titles and offers',async()=>{
+ const turns=[{request:'A gritty copy movie',suggested:['Heat']},{request:'Something from the 2000s',suggested:[]}];
+ const candidate={type:'movie',title:'Inside Man',year:2006,reason:'A tense police investigation.'};
+ const correct={id:17,title:'Inside Man',release_date:'2006-03-24',original_language:'en'};
+ const f=fixture({
+  search:async(type,title)=>type==='movie'&&title==='Inside Man'?[{...correct,id:33,release_date:'2019-01-01'},correct]:[],
+  catalog:async id=>{assert.equal(id,'movie:17');return {...correct,'watch/providers':{results:{US:{flatrate:[{provider_name:'Netflix'}],rent:[{provider_name:'Apple TV Store'}]}}}};},
+  generate:async options=>{
+   assert.deepEqual(JSON.parse(options.prompt),turns);
+   assert.deepEqual(options.providerOptions.openai,{store:false,reasoningEffort:'none'});
+   return {output:{reply:'Try these.',picks:[candidate,candidate,{...candidate,title:'Made Up'}]}};
+  },
+ });
+ f.client.from=()=>{throw Error('Chat must not read the viewer’s library');};
+ const result=await f.run({mode:'chat',turns});
+ assert.equal(result.code,200);
+ assert.deepEqual(result.body.picks,[{id:17,type:'movie',title:'Inside Man',year:'2006',reason:candidate.reason,availability:'Stream on Netflix · Rent on Apple TV Store'}]);
+ assert.equal(f.calls.quota,1);
+});
+
+test('movie chat rejects invalid requests, respects quota, and can ask a follow-up',async()=>{
+ const body={mode:'chat',turns:[{request:'Something interesting',suggested:[]}]};
+ const f=fixture({generate:async()=>({output:{reply:'Movie or series?',picks:[]}})});
+ assert.equal((await f.run(body,'')).code,401);
+ assert.equal((await f.run({...body,turns:[{request:'  ',suggested:[]}]})).code,400);
+ assert.equal(f.calls.quota,0);
+ assert.deepEqual((await f.run(body)).body,{reply:'Movie or series?',picks:[]});
+ f.client.rpc=async()=>({data:false});
+ assert.equal((await f.run(body)).code,429);
+});
