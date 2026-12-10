@@ -154,7 +154,17 @@ test('movie originals require first-release evidence, never provider availabilit
  assert(!isOriginalMovie(item([release(2,'2026-01-01'),release(4,'2026-09-12','Prime Video')]),'prime'));
 });
 
-import {upcomingPremiere,upcomingSeasonQuery} from '../core.js';
+import {calendarSeasonEpisodes,upcomingPremiere,upcomingSeasonQuery} from '../core.js';
+test('calendar groups a verified season drop and groups same-day batches with partial metadata',()=>{
+ const date='2026-12-18';
+ const episodes=Array.from({length:8},(_,i)=>({episode_number:i+1,air_date:date}));
+ assert.deepEqual(calendarSeasonEpisodes(1,8,episodes),[{date,kind:'season',season:1,label:'Season 1 · All 8 episodes'}]);
+ assert.deepEqual(calendarSeasonEpisodes(1,10,episodes),[{date,kind:'episode',season:1,episode:1,label:'Season 1 · 8 episodes'}]);
+ const next={season_number:1,episode_number:8,air_date:'2026-12-25',name:'Finale'};
+ assert.deepEqual(calendarSeasonEpisodes(1,8,episodes,next).map(e=>[e.date,e.label]),[
+  [date,'Season 1 · 7 episodes'],['2026-12-25','S1 E8 · Finale · Season finale']
+ ]);
+});
 test('MGM+ upcoming uses MGM+/Epix networks rather than existing subscription offers',()=>{
  const q=catalogQuery({service:'mgm',type:'tv',when:'soon',ids:[34]});
  assert.equal(q.get('with_networks'),'6219|922');assert(!q.has('with_watch_providers'));

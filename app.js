@@ -3,7 +3,7 @@ import {readPersonal,savePersonal,setActivePersonal,normalizePersonal,serviceCho
 import {homeSections,normalizeDashboard,loadDashboardSection} from './home-dashboard.js';
 import {PreferenceSync,normalizePreferences,writeGuestPreferences} from './preference-sync.js';
 import {buildReleasePlan,movieWindowEvents,formatDigitalQuote,showMovieJourney,releaseTimelineStages} from './release-plan.js';
-import {filterKidsTitles,classifyTheatricalRelease,matchesTheaterFilter,theaterBrowseCompare,displayOfferGroups,seasonalCollections,featuredSeason,seasonalQueries,createRequestCache,theaterNewestFirst,validRating,eligibleCalendarSeries,mergeRemembered,setEpisodeProgress,hasNewEpisodes,filterWatchlist,resolvedEvent,movieStreamingEvents,futureMovieQuery,episodeLabelsAllowed,streamingArrival,streamingArrivalQuery,matchesOriginalSeries,matchesOriginalMovie,matchesReality,catalogBatchTarget,catalogScanLimit,scheduledVerifiedReleases,browseGenres,matchesBrowseGenre,activeVerifiedOffers,withVerifiedUSOffers,unseenTitles,matchesPickYear,rankRecommendations,pickSubscriptionOffers,upcomingPremiere,upcomingSeasonQuery,isOriginalSeries,keyOf,isEnglish,isNarrativeMovie,pickGenres,pickGenreIds,pickKeyword,matchesPick,parseRoute,normalize,escapeHTML as esc,formatDate,today,shiftedDate,activityDate,recentActivityFirst,contentLabels,seasonDropDate,releaseMilestone,newestFirst,catalogQuery,normalizeZip,theaterURL,calendarEvent,emptyLibrary,migrateLegacy,updateLibrary,commitLibrary,createSequence,serviceDefinitions,providerIds} from './core.js';
+import {filterKidsTitles,classifyTheatricalRelease,matchesTheaterFilter,theaterBrowseCompare,displayOfferGroups,seasonalCollections,featuredSeason,seasonalQueries,createRequestCache,theaterNewestFirst,validRating,eligibleCalendarSeries,mergeRemembered,setEpisodeProgress,hasNewEpisodes,filterWatchlist,resolvedEvent,movieStreamingEvents,futureMovieQuery,episodeLabelsAllowed,streamingArrival,streamingArrivalQuery,matchesOriginalSeries,matchesOriginalMovie,matchesReality,catalogBatchTarget,catalogScanLimit,scheduledVerifiedReleases,browseGenres,matchesBrowseGenre,activeVerifiedOffers,withVerifiedUSOffers,unseenTitles,matchesPickYear,rankRecommendations,pickSubscriptionOffers,upcomingPremiere,upcomingSeasonQuery,isOriginalSeries,keyOf,isEnglish,isNarrativeMovie,pickGenres,pickGenreIds,pickKeyword,matchesPick,parseRoute,normalize,escapeHTML as esc,formatDate,today,shiftedDate,activityDate,recentActivityFirst,contentLabels,calendarSeasonEpisodes,releaseMilestone,newestFirst,catalogQuery,normalizeZip,theaterURL,calendarEvent,emptyLibrary,migrateLegacy,updateLibrary,commitLibrary,createSequence,serviceDefinitions,providerIds} from './core.js';
 import {legacy} from './legacy-config.js';
 import {mountAccounts,accountState} from './accounts.js';
 import {client as accountClient} from './auth-client.js';
@@ -687,16 +687,28 @@ function exportPersonalCalendar(){
  download(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//StreamRadar//Personal Calendar//EN',...events,'END:VCALENDAR',''].join('\r\n'),'streamradar-'+(calendarMode==='tonight'?'tonight':calendarMode==='week'?'week':calendarFilters.month)+'.ics','text/calendar');
 }
 
+function filteredCalendarEntries(){
+ const saved=new Set([...library.watchlist,...library.seen,...Object.values(library.progress||{}).filter(p=>p.tracking).map(p=>p.item)].map(keyOf));
+ const now=today();
+ return calendarEntries.filter(e=>
+  e.date.slice(0,7)===calendarFilters.month&&
+  (calendarFilters.stage==='all'||e.kind===calendarFilters.stage||calendarFilters.stage==='episode'&&e.kind==='season')&&
+  (calendarFilters.service==='all'||(calendarFilters.service==='mine'?personal.services.includes(e.service):e.service===calendarFilters.service))&&
+  (calendarFilters.type==='all'||(calendarFilters.type==='new-series'?
+   e.item.type==='tv'&&e.season===1&&e.date>now&&e.date===e.item.first_air_date:
+   e.item.type===calendarFilters.type))&&
+  (!calendarFilters.saved||saved.has(keyOf(e.item)))
+ ).sort((a,b)=>a.date.localeCompare(b.date)||a.item.title.localeCompare(b.item.title));
+}
 function renderCalendar(){
  const month=$('calendar-month');if(!month.options.length){month.innerHTML=Array.from({length:4},(_,i)=>{const d=new Date(today()+'T12:00:00Z');d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+i);const value=d.toISOString().slice(0,7);return `<option value="${value}">${d.toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'})}</option>`;}).join('');}
  month.value=calendarFilters.month;
- const saved=new Set([...library.watchlist,...library.seen,...Object.values(library.progress||{}).filter(p=>p.tracking).map(p=>p.item)].map(keyOf));
- const entries=calendarEntries.filter(e=>e.date.slice(0,7)===calendarFilters.month&&(calendarFilters.stage==='all'||e.kind===calendarFilters.stage||calendarFilters.stage==='episode'&&e.kind==='season')&&(calendarFilters.service==='all'||(calendarFilters.service==='mine'?personal.services.includes(e.service):e.service===calendarFilters.service))&&(calendarFilters.type==='all'||e.item.type===calendarFilters.type)&&(!calendarFilters.saved||saved.has(keyOf(e.item)))).sort((a,b)=>a.date.localeCompare(b.date)||a.item.title.localeCompare(b.item.title));
+ const entries=filteredCalendarEntries();
  let date='';
  $('calendar-list').innerHTML=entries.map(e=>{const header=e.date!==date?calendarDateHeading(e.date):'';date=e.date;return header+calendarTitleCard(e);}).join('')||(calendarBusy||!calendarLoaded?'':'<p class="empty">No releases match these filters.</p>');
  renderUndatedPlans();
  $('calendar-count').textContent=`${entries.length} events this month`;
- $('calendar-more').hidden=calendarPage>=calendarTotalPages||calendarBusy||(calendarMode!=='all'&&calendarDisplay!=='timelines');$('calendar-refresh').disabled=calendarBusy;$('calendar-export').disabled=!entries.length;
+ $('calendar-more').hidden=calendarPage>=calendarTotalPages||calendarBusy||(calendarDisplay!=='timelines'&&(calendarMode!=='all'||calendarFilters.type==='new-series'));$('calendar-refresh').disabled=calendarBusy;$('calendar-export').disabled=!entries.length;
  renderPersonalCalendar();
  if((!calendarLoaded||calendarCheckedDay!==today()||Date.now()-calendarCheckedAt>300000)&&!calendarBusy)void loadStreamingCalendar(true);
 }
@@ -726,7 +738,11 @@ async function loadStreamingCalendar(reset=true){
   const seriesTask=(async()=>{if(reset){
    const tracked=[...new Map([...library.watchlist,...library.seen,...Object.values(library.progress||{}).filter(p=>p.tracking).map(p=>p.item)].filter(x=>x.type==='tv').map(x=>[keyOf(x),x])).values()];
    let discovered=[];const todayQuery=upcomingSeasonQuery({service:'all',scope:'originals',kind:'tv',page:1});todayQuery.delete('first_air_date.lte');todayQuery.set('air_date.gte',today());todayQuery.set('air_date.lte',today());
-   const seriesDiscovery=await Promise.allSettled([api('/discover/tv?'+upcomingSeasonQuery({service:'all',scope:'originals',kind:'tv',page:1})),api('/discover/tv?'+todayQuery)]);
+   const seriesDiscovery=await Promise.allSettled([
+    api('/discover/tv?'+upcomingSeasonQuery({service:'all',scope:'originals',kind:'tv',page:1})),
+    api('/discover/tv?'+todayQuery),
+    api('/discover/tv?'+catalogQuery({type:'tv',service:'all',scope:'originals',when:'soon',kind:'tv',page:1}))
+   ]);
    for(const d of seriesDiscovery){if(d.status==='fulfilled')discovered.push(...(d.value.results||[]).map(x=>normalize(x,'tv')).filter(Boolean));else failed++;}
    const series=[...new Map([...tracked,...discovered,...corrections.filter(x=>x.type==='tv')].map(x=>[keyOf(x),x])).values()];
    await mapLimit(series,3,async candidate=>{
@@ -737,7 +753,7 @@ async function loadStreamingCalendar(reset=true){
      if(item.usSeasonPremiere)addCalendarEntry(item,{...item.usSeasonPremiere,kind:'season',label:'Season '+item.usSeasonPremiere.season+' premiere'});
      const last=item.last_episode_to_air;if(last?.air_date===today()&&last.episode_number>0)addCalendarEntry(item,{date:last.air_date,kind:'episode',season:last.season_number,episode:last.episode_number,label:`S${last.season_number} E${last.episode_number} · ${last.name||'Episode'}`,service:affiliation,source});
      const next=item.next_episode_to_air;if(next?.air_date)addCalendarEntry(item,{date:next.air_date,kind:'episode',season:next.season_number,episode:next.episode_number,label:`S${next.season_number} E${next.episode_number} · ${next.name||'Episode'}`,service:affiliation,source});
-     const premiere=upcomingPremiere(item);if(premiere)addCalendarEntry(item,{date:premiere.date,kind:'season',season:premiere.season,label:'Season '+premiere.season+' premiere',service:affiliation,source:'TMDB season air date; streaming availability may vary'});
+     const premiere=upcomingPremiere(item);if(premiere)addCalendarEntry(item,{date:premiere.date,kind:'season',season:premiere.season,label:premiere.season===1?'Series premiere':'Season '+premiere.season+' premiere',service:affiliation,source:'TMDB season air date; streaming availability may vary'});
      const official=item.usSeasonPremiere;
      const airingToday=(item.seasons||[]).filter(s=>s.air_date===today()).map(s=>s.season_number);
      const seasons=[...new Set([next?.season_number,premiere?.season,official?.date>=today()?official.season:null,...airingToday,last?.air_date===today()?last.season_number:null])].filter(n=>n>0);
@@ -746,16 +762,13 @@ async function loadStreamingCalendar(reset=true){
       if(run!==calendarRun||epoch!==accountState.epoch)return;
       const episodes=data.episodes||[];
       const count=item.seasons?.find(s=>s.season_number===season)?.episode_count;
-      const date=seasonDropDate(count,episodes);
-      const nextDisagrees=next?.season_number===season&&next.air_date&&next.air_date!==date;
-      if(date&&!nextDisagrees){
-       const matching=e=>keyOf(e.item)===keyOf(item)&&e.season===season&&e.date===date;
-       calendarEntries=calendarEntries.filter(e=>!matching(e));
-       const officialDrop=official?.season===season&&official.date===date?official:null;
-       addCalendarEntry(item,{date,kind:'season',season,label:`Season ${season} · All ${count} episodes`,service:officialDrop?.service||affiliation,source:officialDrop?.source?officialDrop.source+'; '+source:source});
-       continue;
+      for(const event of calendarSeasonEpisodes(season,count,episodes,next,item.status==='Ended')){
+       const sameDay=e=>keyOf(e.item)===keyOf(item)&&e.season===season&&e.date===event.date;
+       const officialRelease=official?.season===season&&official.date===event.date?official:null;
+       calendarEntries=calendarEntries.filter(e=>!sameDay(e));
+       addCalendarEntry(item,{...event,service:officialRelease?.service||affiliation,
+        source:[officialRelease?.source,event.source||source].filter(Boolean).join('; ')});
       }
-      for(const ep of episodes)if(ep.episode_number>0)addCalendarEntry(item,{date:ep.air_date,kind:'episode',season,episode:ep.episode_number,label:`S${season} E${ep.episode_number} · ${ep.name||'Episode'}${count&&ep.episode_number===count?(item.status==='Ended'?' · Series finale':' · Season finale'):''}`,service:affiliation,source:ep.releaseSource||source});
      }
     }catch{failed++;}
    });
@@ -769,8 +782,7 @@ async function loadStreamingCalendar(reset=true){
  finally{if(run===calendarRun){calendarBusy=false;if(route.view==='calendar')renderCalendar();}}
 }
 function exportCalendar(){
- const saved=new Set([...library.watchlist,...library.seen,...Object.values(library.progress||{}).filter(p=>p.tracking).map(p=>p.item)].map(keyOf));
- const entries=calendarEntries.filter(e=>e.date.slice(0,7)===calendarFilters.month&&(calendarFilters.stage==='all'||e.kind===calendarFilters.stage||calendarFilters.stage==='episode'&&e.kind==='season')&&(calendarFilters.service==='all'||(calendarFilters.service==='mine'?personal.services.includes(e.service):e.service===calendarFilters.service))&&(calendarFilters.type==='all'||e.item.type===calendarFilters.type)&&(!calendarFilters.saved||saved.has(keyOf(e.item))));
+ const entries=filteredCalendarEntries();
  const events=entries.map(e=>calendarEvent(e.item,e.date,e).split('BEGIN:VEVENT')[1].split('END:VEVENT')[0]);
  download(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//StreamRadar//Calendar//EN',...events.map(e=>'BEGIN:VEVENT'+e+'END:VEVENT'),'END:VCALENDAR',''].join('\r\n'),'streamradar-'+calendarFilters.month+'.ics','text/calendar');
 }
@@ -783,7 +795,7 @@ function journeyDestination(plan){
 }
 function renderUndatedPlans(){
  const target=$('calendar-undated');if(!target)return;
- if(!['all','streaming','theater'].includes(calendarFilters.stage)||calendarFilters.type==='tv'){target.innerHTML='';return;}
+ if(!['all','streaming','theater'].includes(calendarFilters.stage)||['tv','new-series'].includes(calendarFilters.type)){target.innerHTML='';return;}
  const saved=new Set([...library.watchlist,...library.seen,...Object.values(library.progress||{}).filter(p=>p.tracking).map(p=>p.item)].map(keyOf));
  const pending=[...calendarPlans.values()].filter(({item,plan})=>!plan.streaming.length&&plan.theaterDate&&plan.theaterDate>=shiftedDate(today(),-42)&&plan.theaterDate<=shiftedDate(today(),90)&&(!calendarFilters.saved||saved.has(keyOf(item)))&&(calendarFilters.service==='all'||calendarFilters.service==='theaters'||(calendarFilters.service==='mine'?personal.services.includes(plan.expected?.service):plan.expected?.service===calendarFilters.service))).sort((a,b)=>a.plan.theaterDate.localeCompare(b.plan.theaterDate));
  target.innerHTML=pending.length?'<h2 class="timeline-section-heading">Awaiting streaming dates</h2><div class="timeline-movie-grid">'+pending.map(timelineMovieCard).join('')+'</div>':'';
