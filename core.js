@@ -151,10 +151,10 @@ export function shiftedDate(now,days){const d=new Date(now+'T12:00:00Z');d.setUT
 export function catalogQuery({type='movie',service='all',when='now',network='all',kind='all',genre='all',page=1,ids=[],scope='originals',reality='exclude',personalServices=[]},now=today()){
   const params=new URLSearchParams({language:'en-US',with_original_language:'en',page});
   if(service==='theaters'){
-    params.set('region','US');params.set('with_release_type','2|3');
+    params.set('region','US');params.set('with_release_type','3');
     params.set('release_date.gte',shiftedDate(now,when==='soon'?1:-42));params.set('release_date.lte',shiftedDate(now,when==='soon'?90:0));
-    // Retrieve new openings first, then sort by the verified US theatrical date.
-    params.set('sort_by',when==='soon'?'popularity.desc':'primary_release_date.desc');
+    // Regular theatrical releases are discovered independently of limited releases.
+    params.set('sort_by','popularity.desc');
     if(when==='soon')params.set('primary_release_date.gte',shiftedDate(now,-180));
   }else if(when==='soon'){
     const field=type==='tv'?'first_air_date':'primary_release_date';
@@ -206,6 +206,27 @@ export function upcomingSeasonQuery(options,now=today()){
   return params;
 }
 export function newestFirst(a,b){return (b.date||'').localeCompare(a.date||'')||keyOf(a).localeCompare(keyOf(b));}
+// TMDB type 3 is a US theatrical release, not proof of wide distribution or a local screening.
+export function classifyTheatricalRelease(item,dates,when='now',now=today()){
+ const start=shiftedDate(now,when==='soon'?1:-42),end=shiftedDate(now,when==='soon'?90:0);
+ const releases=(dates?.results||[]).find(r=>r.iso_3166_1==='US')?.release_dates||[];
+ const inWindow=type=>releases.filter(r=>r.type===type&&typeof r.release_date==='string').map(r=>r.release_date.slice(0,10)).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=start&&d<=end).sort();
+ const regular=inWindow(3),limited=inWindow(2),matches=regular.length?regular:limited;
+ if(!matches.length)return null;
+ return {...item,theaterDate:when==='soon'?matches[0]:matches.at(-1),theaterRelease:regular.length?'theatrical':'limited'};
+}
+export function matchesTheaterFilter(item,filter='popular'){
+ if(!item?.theaterDate||!['theatrical','limited'].includes(item.theaterRelease))return false;
+ if(filter==='all')return true;
+ if(filter==='limited')return item.theaterRelease==='limited';
+ if(item.theaterRelease!=='theatrical')return false;
+ return filter==='theatrical'||Number(item.popularity||0)>=5||Number(item.vote_count||0)>=25;
+}
+export function theaterBrowseCompare(a,b,order='popular',when='now'){
+ const group=Number(a.theaterRelease==='limited')-Number(b.theaterRelease==='limited');if(group)return group;
+ if(when==='soon')return (a.theaterDate||'').localeCompare(b.theaterDate||'')||(b.popularity||0)-(a.popularity||0);
+ return order==='newest'?theaterNewestFirst(a,b):(b.popularity||0)-(a.popularity||0)||theaterNewestFirst(a,b);
+}
 export function theaterNewestFirst(a,b){return (b.theaterDate||'').localeCompare(a.theaterDate||'')||(b.popularity||0)-(a.popularity||0)||newestFirst(a,b);}
 export function discoveryOrder(type, now=today()) {
   return type==='tv'?{sort_by:'first_air_date.desc','first_air_date.lte':now}:{sort_by:'primary_release_date.desc','primary_release_date.lte':now};
