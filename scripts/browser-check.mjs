@@ -412,6 +412,29 @@ assert(seasonalRequests.length>0&&seasonalRequests.every(x=>x==='primary_release
 await seasonPage.close();
 console.log('PASS: seasonal discovery and displayed movies sorted newest release first.');
 
+// Direct movie timeline access from Upcoming and the dedicated timeline view.
+await page.getByRole('button',{name:'UPCOMING',exact:true}).click();
+await page.locator('[data-action="calendar-mode"][data-mode="all"]').click();
+await page.locator('#calendar-month').selectOption(day(14).slice(0,7));
+await page.locator('#calendar-stage').selectOption('all');
+await page.locator('#calendar-type').selectOption('all');
+await page.locator('#calendar-service').selectOption('all');
+const movieRow=page.locator('#calendar-list .calendar-entry').filter({hasText:'Upcoming Test Film'}).first();
+await movieRow.locator('.timeline-preview').waitFor();
+await movieRow.locator('.timeline-preview').click();
+await page.locator('#movie-journey-dialog').waitFor();
+assert.equal(await page.locator('#v-calendar').isVisible(),true);
+assert.equal(await page.locator('#movie-journey .journey-step').count(),3);
+await page.getByText('Rent from $19.99',{exact:true}).waitFor();
+for(const width of [320,390,412,1365]){await page.setViewportSize({width,height:820});assert(await page.locator('#movie-journey-dialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1));}
+await page.getByRole('button',{name:'Close release timeline',exact:true}).click();
+await page.getByRole('button',{name:'Movie timelines',exact:true}).click();
+await page.locator('#calendar-timelines .timeline-movie-card').filter({hasText:'Upcoming Test Film'}).waitFor();
+assert.equal(await page.locator('#calendar-standard').isVisible(),false);
+await page.getByRole('button',{name:'Release calendar',exact:true}).click();
+assert.equal(await page.locator('#calendar-standard').isVisible(),true);
+console.log('PASS: movie timelines view, direct Upcoming modal, rental and responsive design.');
+
 assert.deepEqual(errors,[]);
 await page.screenshot({path:process.env.BROWSER_SCREENSHOT||'/tmp/streamradar-mobile-check.png',fullPage:true});
 await context.close();await browser.close();server?.kill();console.log('PASS: mobile navigation, episode persistence, watchlist filters, backup import, upcoming streaming events, calendar download, detail date and no page errors.');
