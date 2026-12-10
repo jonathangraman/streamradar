@@ -141,7 +141,7 @@ await context.route('**/api/nba-blackouts?*',r=>r.fulfill({json:{teams:[]}}));
 await context.route('**/api/nfl-coverage?*',r=>r.fulfill({json:{status:'unknown'}}));
 await page.getByRole('button',{name:'HOME',exact:true}).click();
 await page.setViewportSize({width:320,height:640});
-await page.locator('#v-home [data-action="settings"]').click();
+await page.locator('#v-home .hdr [data-action="settings"]').click();
 await page.locator('#personal-settings').waitFor({state:'visible'});
 await page.locator('[data-personal-service="prime"]').check();
 await page.locator('[data-personal-service="paramount"]').check();
