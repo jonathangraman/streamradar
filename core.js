@@ -5,7 +5,7 @@ export const isEnglish = item => item?.original_language === 'en' || ((item?.typ
 export function parseRoute(hash){
   const match=/^#detail\/(movie|tv):(\d+)$/.exec(hash);if(match&&Number(match[2])>0)return {view:'detail',key:match[1]+':'+match[2]};
   const actor=/^#actor\/(\d+)$/.exec(hash);if(actor&&Number(actor[1])>0)return {view:'actor',id:Number(actor[1])};
-  const view=hash.replace(/^#/,'');return {view:['home','watchlist','foryou','calendar','about','sports'].includes(view)?view:'home'};
+  const view=hash.replace(/^#/,'');return {view:['home','browse','watchlist','foryou','calendar','about','sports'].includes(view)?view:'home'};
 }
 export function normalize(item, type) {
   const media = type || item.type || item.media_type || item._type;
@@ -151,10 +151,10 @@ export function shiftedDate(now,days){const d=new Date(now+'T12:00:00Z');d.setUT
 export function catalogQuery({type='movie',service='all',when='now',network='all',kind='all',genre='all',page=1,ids=[],scope='originals',reality='exclude',personalServices=[]},now=today()){
   const params=new URLSearchParams({language:'en-US',with_original_language:'en',page});
   if(service==='theaters'){
-    params.set('region','US');params.set('with_release_type','2|3');
+    params.set('region','US');params.set('with_release_type','3');
     params.set('release_date.gte',shiftedDate(now,when==='soon'?1:-42));params.set('release_date.lte',shiftedDate(now,when==='soon'?90:0));
-    // Retrieve new openings first, then sort by the verified US theatrical date.
-    params.set('sort_by',when==='soon'?'popularity.desc':'primary_release_date.desc');
+    // Regular theatrical releases are discovered independently of limited releases.
+    params.set('sort_by','popularity.desc');
     if(when==='soon')params.set('primary_release_date.gte',shiftedDate(now,-180));
   }else if(when==='soon'){
     const field=type==='tv'?'first_air_date':'primary_release_date';
@@ -206,6 +206,27 @@ export function upcomingSeasonQuery(options,now=today()){
   return params;
 }
 export function newestFirst(a,b){return (b.date||'').localeCompare(a.date||'')||keyOf(a).localeCompare(keyOf(b));}
+// TMDB type 3 is a US theatrical release, not proof of wide distribution or a local screening.
+export function classifyTheatricalRelease(item,dates,when='now',now=today()){
+ const start=shiftedDate(now,when==='soon'?1:-42),end=shiftedDate(now,when==='soon'?90:0);
+ const releases=(dates?.results||[]).find(r=>r.iso_3166_1==='US')?.release_dates||[];
+ const inWindow=type=>releases.filter(r=>r.type===type&&typeof r.release_date==='string').map(r=>r.release_date.slice(0,10)).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=start&&d<=end).sort();
+ const regular=inWindow(3),limited=inWindow(2),matches=regular.length?regular:limited;
+ if(!matches.length)return null;
+ return {...item,theaterDate:when==='soon'?matches[0]:matches.at(-1),theaterRelease:regular.length?'theatrical':'limited'};
+}
+export function matchesTheaterFilter(item,filter='popular'){
+ if(!item?.theaterDate||!['theatrical','limited'].includes(item.theaterRelease))return false;
+ if(filter==='all')return true;
+ if(filter==='limited')return item.theaterRelease==='limited';
+ if(item.theaterRelease!=='theatrical')return false;
+ return filter==='theatrical'||Number(item.popularity||0)>=5||Number(item.vote_count||0)>=25;
+}
+export function theaterBrowseCompare(a,b,order='popular',when='now'){
+ const group=Number(a.theaterRelease==='limited')-Number(b.theaterRelease==='limited');if(group)return group;
+ if(when==='soon')return (a.theaterDate||'').localeCompare(b.theaterDate||'')||(b.popularity||0)-(a.popularity||0);
+ return order==='newest'?theaterNewestFirst(a,b):(b.popularity||0)-(a.popularity||0)||theaterNewestFirst(a,b);
+}
 export function theaterNewestFirst(a,b){return (b.theaterDate||'').localeCompare(a.theaterDate||'')||(b.popularity||0)-(a.popularity||0)||newestFirst(a,b);}
 export function discoveryOrder(type, now=today()) {
   return type==='tv'?{sort_by:'first_air_date.desc','first_air_date.lte':now}:{sort_by:'primary_release_date.desc','primary_release_date.lte':now};
@@ -418,4 +439,57 @@ export function createRequestCache({limit=500,now=()=>Date.now()}={}){
   if(signal?.aborted)throw new DOMException('Request aborted','AbortError');
   return structuredClone(data);
  };
+}
+
+// Display grouping only: do not change catalog subscription eligibility.
+export function displayOfferGroups(offers={}){
+ const brand=name=>{
+  const n=String(name||'').trim();
+  if(/^Paramount(?: Plus|\+)(?:\s|$)/i.test(n))return ['paramount','Paramount+'];
+  if(/^Netflix(?:\s|$)/i.test(n))return ['netflix','Netflix'];
+  if(/^Peacock(?:\s|$)/i.test(n))return ['peacock','Peacock'];
+  if(/^Amazon Prime Video(?: with Ads)?$/i.test(n))return ['prime','Prime Video'];
+  if(/^(?:HBO Max|Max)(?:\s|$)/i.test(n))return ['max','HBO Max'];
+  if(/^(?:MGM Plus|MGM\+)(?:\s|$)/i.test(n))return ['mgm','MGM+'];
+  if(/^Starz(?:\s|$)/i.test(n))return ['starz','Starz'];
+  if(/^Apple TV(?: Plus|\+)?$/i.test(n))return ['apple','Apple TV'];
+  if(/^Disney Plus$/i.test(n))return ['disney','Disney+'];
+  return ['name:'+n.toLowerCase(),n];
+ };
+ const groups=[],subIds=new Set((offers.flatrate||[]).map(p=>String(p.provider_id||p.provider_name)));
+ for(const [kind,label] of [['flatrate','Subscription'],['free','Free'],['ads','Free with ads'],['rent','Rent']]){
+  const map=new Map();
+  for(const p of offers[kind]||[]){
+   if(!p?.provider_name)continue;
+   if(['free','ads'].includes(kind)&&subIds.has(String(p.provider_id||p.provider_name)))continue;
+   const [id,name]=brand(p.provider_name);
+   if(!map.has(id))map.set(id,{id,name,providers:[]});
+   const g=map.get(id);
+   if(!g.providers.some(x=>x.provider_name.toLowerCase()===p.provider_name.toLowerCase()||p.provider_id&&p.provider_id===x.provider_id))g.providers.push(p);
+  }
+  for(const g of map.values()){
+   const channel=n=>/amazon channel|apple tv channel|roku (?:premium )?channel|amazon video channel/i.test(n);
+   const direct=g.providers.filter(p=>!channel(p.provider_name));
+   g.primary=direct.find(p=>p.logo_path)||direct[0]||g.providers.find(p=>p.logo_path)||g.providers[0];
+   const plans=direct.map(p=>g.id==='paramount'?p.provider_name.replace(/^Paramount(?: Plus|\+)\s*/i,'').trim():p.provider_name===g.name?'':p.provider_name.replace(/^Peacock\s*/i,'')).filter(n=>n&&n!==g.name);
+   const channels=g.providers.filter(p=>channel(p.provider_name)).map(p=>/apple tv/i.test(p.provider_name)?'Apple TV':/amazon/i.test(p.provider_name)?'Prime Video':/roku/i.test(p.provider_name)?'Roku':p.provider_name);
+   g.detail=[...new Set(plans)].join(' / ')+(channels.length?(plans.length?' · ':'')+'Add-ons: '+[...new Set(channels)].join(', '):'');
+   if(g.id.startsWith('name:'))g.detail='';
+  }
+  if(map.size)groups.push({kind,label,services:[...map.values()]});
+ }
+ return groups;
+}
+export const seasonalCollections=Object.freeze({
+ 'season-halloween':{label:'Halloween / scary movies',queries:[{with_genres:'27'},{with_keywords:'3337'}]},
+ 'season-christmas':{label:'Christmas movies',queries:[{with_keywords:'207317'}]},
+ 'season-romance':{label:'Valentine’s romance',queries:[{with_genres:'10749'}]}
+});
+export function featuredSeason(date=today()){
+ const month=Number(date.slice(5,7));
+ return month===9||month===10?'season-halloween':month===11||month===12?'season-christmas':month===2?'season-romance':null;
+}
+export function seasonalQueries(collection,ids,page=1,date=today()){
+ const def=seasonalCollections[collection];if(!def||!ids.length)return [];
+ return def.queries.map(q=>new URLSearchParams({language:'en-US',with_original_language:'en',watch_region:'US',with_watch_providers:ids.join('|'),with_watch_monetization_types:'flatrate',sort_by:'popularity.desc','primary_release_date.lte':date,without_genres:'99',page,...q}));
 }

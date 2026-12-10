@@ -28,6 +28,7 @@ await context.route('**/api/tmdb?*',async route=>{
  else if(path.startsWith('/trending/movie/'))data={page:1,total_pages:1,results:[movie]};
  else if(path==='/search/movie')data={results:[movie]};
  else if(path==='/search/tv')data={results:[show]};
+ else if(path==='/tv/153312/watch/providers'){const plans=[{provider_id:2303,provider_name:'Paramount Plus Premium'},{provider_id:2616,provider_name:'Paramount Plus Essential'},{provider_id:1853,provider_name:'Paramount Plus Apple TV channel'},{provider_id:582,provider_name:'Paramount+ Amazon Channel'},{provider_id:633,provider_name:'Paramount+ Roku Premium Channel'}];data={results:{US:{flatrate:plans,free:[plans[1]]}}};}
  else if(path==='/tv/45/watch/providers')data={results:{US:{}}};
  else if(path.endsWith('/watch/providers'))data={results:{US:{link:'https://www.themoviedb.org/tv/42/watch',flatrate:[{provider_id:2616,provider_name:'Paramount Plus Essential',logo_path:'/uPWQPyF4nqwtfPNmGcFcenU57HG.png'}],rent:[{provider_id:2,provider_name:'Apple TV Store'}]}}};
  else if(path==='/person/77')data={name:'Test Actor',known_for_department:'Acting',birthday:'1980-01-01',place_of_birth:'Texas',biography:'Test Actor is known for film and television. '+('This is a detailed sentence about their career. ').repeat(30)};
@@ -55,7 +56,7 @@ await context.route('**/api/ai-picks*',r=>r.fulfill({json:{enabled:false}}));
 await context.route('**/auth/v1/settings',r=>r.fulfill({json:{external:{google:false}}}));
 await context.route('https://image.tmdb.org/**',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="92" height="92"><rect width="92" height="92" fill="#123456"/></svg>'}));
 const base=process.env.BASE_URL||'http://127.0.0.1:8766';
-const page=await context.newPage();await page.goto(base);
+const page=await context.newPage();await page.goto(base+'/#browse');
 await page.locator('#grid .card[data-key="tv:42"]').waitFor();
 await page.locator('#grid .card[data-key="tv:42"]').click();
 const scores=page.locator('#critic-scores');
@@ -84,7 +85,7 @@ await page.locator('#wl-type').selectOption('tv');assert.equal(await page.locato
 await page.locator('#wl-grid .card').click();await page.locator('[data-episode="1:1"]').waitFor();assert(await page.locator('[data-episode="1:1"]').isChecked());
 await page.reload();await page.locator('[data-episode="1:1"]').waitFor();assert(await page.locator('[data-episode="1:1"]').isChecked());
 // An account refresh while searching must retain the actual search models.
-await page.getByRole('button',{name:'HOME',exact:true}).click();await page.getByRole('searchbox',{name:'Search movies and series',exact:true}).fill('Dracula');await page.locator('#grid .search-result').first().waitFor();
+await page.getByRole('button',{name:'HOME',exact:true}).click();await page.locator('[data-action="browse-search"]').click();await page.getByRole('searchbox',{name:'Search movies and series',exact:true}).fill('Dracula');await page.locator('#grid .search-result').first().waitFor();
 assert.match(await page.locator('#grid').innerText(),/Dracula/);
 // Import a valid backup through the real file-input listener.
 await page.getByRole('button',{name:'WATCHLIST',exact:true}).click();
@@ -157,7 +158,7 @@ for(const width of [320,390,412,1365]){
  await page.screenshot({path:'/tmp/streamradar-settings-'+width+'.png'});
 }
 await page.getByRole('button',{name:'Save settings',exact:true}).click();
-await page.locator('#svcs [data-service="mine"][aria-pressed="true"]').waitFor();
+await page.getByRole('button',{name:'BROWSE',exact:true}).click();await page.locator('#svcs [data-service="mine"][aria-pressed="true"]').waitFor();
 await page.reload();
 await page.locator('#svcs [data-service="mine"][aria-pressed="true"]').waitFor();
 await page.getByRole('button',{name:'SPORTS',exact:true}).click();
@@ -242,7 +243,7 @@ console.log('PASS: compact title synopsis, provider artwork, no competitor links
 // Trending and Tonight: verify availability and calendar date boundaries.
 const trendPage=await context.newPage(),trendRequests=[];
 trendPage.on('request',r=>{if(r.url().includes('/api/tmdb?'))trendRequests.push(new URL(r.url()).searchParams.get('path'));});
-await trendPage.goto(base);
+await trendPage.goto(base+'/#browse');
 await trendPage.locator('#kind').selectOption('tv');
 await trendPage.locator('#when').selectOption('trend-day');
 await trendPage.locator('#grid .card[data-key="tv:44"]').waitFor();
@@ -253,7 +254,7 @@ await trendPage.getByText(/trending titles · This week/).waitFor();
 assert(trendRequests.includes('/trending/tv/week'));
 await trendPage.locator('#svcs [data-service="netflix"]').click();
 await trendPage.getByText('No trending titles match these filters.',{exact:false}).waitFor();
-await trendPage.locator('#v-home [data-action="tonight"]').click();
+await trendPage.getByRole('button',{name:'HOME',exact:true}).click();await trendPage.locator('#home-dashboard [data-section="tonight"] .dashboard-see-all').click();
 await trendPage.locator('#calendar-personal .personal-calendar-row').filter({hasText:'Tonight Test Series'}).waitFor();
 assert.match(await trendPage.locator('#personal-calendar-list').innerText(),/Today episode/);
 assert.doesNotMatch(await trendPage.locator('#personal-calendar-list').innerText(),/Next week/);
@@ -267,7 +268,7 @@ await trendPage.close();
 console.log('PASS: daily/weekly trending, subscription verification, Tonight shortcut, today-only episodes and responsive layouts.');
 
 // Verify all top-level pages remain within the viewport, including the new header.
-for(const action of ['home','watchlist','upcoming','sports','foryou']){
+for(const action of ['home','browse','watchlist','upcoming','sports','foryou']){
  await page.locator('.bnav [data-action="'+action+'"]').click();
  for(const width of [320,390,412,1365]){
   await page.setViewportSize({width,height:844});
@@ -276,17 +277,27 @@ for(const action of ['home','watchlist','upcoming','sports','foryou']){
  }
 }
 console.log('PASS: all five main navigation pages fit 320/390/412/1365px widths; library administration available from Settings.');
-// Dashboard previews load on demand and can be hidden without altering the catalog.
+// Separate Home, auto-expanded previews, season filters, and provider grouping.
 const dashboardPage=await context.newPage();
-await dashboardPage.goto(base+'/#home');await dashboardPage.locator('#grid .card').first().waitFor();
+await dashboardPage.goto(base+'/#home');await dashboardPage.locator('#home-dashboard details[data-section="trending"] .dashboard-item').first().waitFor();
 assert.equal(await dashboardPage.locator('#home-dashboard details').count(),4);
-assert.equal(await dashboardPage.locator('#home-dashboard details[open]').count(),0);
-await dashboardPage.locator('#home-dashboard details[data-section="trending"] summary').click();
-await dashboardPage.locator('#home-dashboard details[data-section="trending"] .dashboard-item').first().waitFor();
+assert.equal(await dashboardPage.locator('#home-dashboard details[open]').count(),4);
+assert.equal(await dashboardPage.locator('#grid').isVisible(),false);
+assert.equal(await dashboardPage.locator('#browse-controls').isVisible(),false);
 assert.equal(await dashboardPage.locator('#home-dashboard details[data-section="trending"] .dashboard-item').filter({hasText:'Unavailable Trend'}).count(),0);
+assert(await dashboardPage.locator('#home-dashboard details[data-section="trending"] .dashboard-item').count()<=3);
+await dashboardPage.locator('#home-dashboard details[data-section="trending"] .dashboard-see-all').click();
+await dashboardPage.locator('#v-browse').waitFor();assert.equal(await dashboardPage.locator('#when').inputValue(),'trend-day');
+await dashboardPage.getByRole('button',{name:'HOME',exact:true}).click();
+await dashboardPage.locator('[data-action="browse-search"]').click();
 await dashboardPage.locator('#home-search-input').fill('Dracula');
+await dashboardPage.locator('#grid .search-result').first().waitFor();
 assert.equal(await dashboardPage.locator('#home-dashboard').isVisible(),false);
-await dashboardPage.locator('#home-search-clear').click();await dashboardPage.locator('#home-dashboard').waitFor();
+await dashboardPage.locator('#home-search-clear').click();
+await dashboardPage.locator('#when').selectOption('season-christmas');
+await dashboardPage.getByText(/movies · Christmas movies/).waitFor();
+assert.equal(await dashboardPage.locator('#kind').isDisabled(),true);
+await dashboardPage.getByRole('button',{name:'HOME',exact:true}).click();
 await dashboardPage.locator('#home-dashboard [data-action="settings"]').click();
 await dashboardPage.locator('[data-dashboard-section="trending"]').uncheck();
 await dashboardPage.locator('#personal-form button[type="submit"]').click();
@@ -297,8 +308,53 @@ for(const width of [320,390,412,1365]){
  await dashboardPage.setViewportSize({width,height:844});
  assert.equal(await dashboardPage.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,'Dashboard overflow '+width);
 }
+await dashboardPage.goto(base+'/#detail/tv:153312');
+await dashboardPage.locator('#detail-offers .provider-tile').first().waitFor();
+assert.equal(await dashboardPage.locator('#detail-offers .provider-tile').count(),1);
+assert.match(await dashboardPage.locator('#detail-offers').innerText(),/Premium \/ Essential/);
+assert.match(await dashboardPage.locator('#detail-offers').innerText(),/Add-ons: Apple TV, Prime Video, Roku/);
 await dashboardPage.close();
-console.log('PASS: lazy dashboard trending, search isolation, persistent section customization, mobile layout.');
+console.log('PASS: dedicated Home, expanded previews, Browse and search navigation, seasonal collections, provider grouping and mobile layouts.');
+// Theaters: obscure and limited releases must be opt-in, not the default.
+const theaterPage=await context.newPage();
+const theaterFilms=[
+ {id:190001,title:'Popular Test Movie',popularity:80,vote_count:120,original_language:'en',release_date:day(-7),genre_ids:[28]},
+ {id:190002,title:'Thebes: The Musical',popularity:0.0388,vote_count:0,original_language:'en',release_date:day(-1),genre_ids:[10402]},
+ {id:190003,title:'POPCORN!',popularity:1.43,vote_count:0,original_language:'en',release_date:day(0),genre_ids:[35]}
+];
+await theaterPage.route('**/api/tmdb?*',async r=>{
+ const q=new URL(r.request().url()).searchParams,p=q.get('path');
+ if(p==='/discover/movie'&&q.get('region')==='US'&&['2','3'].includes(q.get('with_release_type'))){
+  return r.fulfill({json:{results:q.get('with_release_type')==='2'?[theaterFilms[2]]:theaterFilms.slice(0,2),total_pages:1}});
+ }
+ const film=theaterFilms.find(x=>p==='/movie/'+x.id||p==='/movie/'+x.id+'/release_dates');
+ if(film){
+  if(p.endsWith('/release_dates'))return r.fulfill({json:{results:[{iso_3166_1:'US',release_dates:[{type:film.id===190003?2:3,release_date:film.release_date+'T00:00:00Z'}]}]}});
+  return r.fulfill({json:film});
+ }
+ return r.fallback();
+});
+await theaterPage.goto(base+'/#browse');
+await theaterPage.locator('#svcs [data-service="theaters"]').click();
+await theaterPage.getByText('1 US theatrical releases',{exact:true}).waitFor();
+assert.equal(await theaterPage.locator('#theater-release').inputValue(),'popular');
+assert.equal(await theaterPage.locator('#grid .card[data-key="movie:190001"]').count(),1);
+assert.equal(await theaterPage.locator('#grid .card[data-key="movie:190002"]').count(),0);
+assert.equal(await theaterPage.locator('#grid .card[data-key="movie:190003"]').count(),0);
+await theaterPage.locator('#theater-release').selectOption('all');
+await theaterPage.getByText('3 US theatrical releases',{exact:true}).waitFor();
+assert.equal(await theaterPage.locator('#grid .card').first().getAttribute('data-key'),'movie:190001');
+assert.equal(await theaterPage.locator('#grid .card').last().getAttribute('data-key'),'movie:190003');
+await theaterPage.locator('#theater-release').selectOption('limited');
+await theaterPage.getByText('1 US theatrical releases',{exact:true}).waitFor();
+assert.equal(await theaterPage.locator('#grid .card[data-key="movie:190003"]').count(),1);
+for(const width of [320,390,412,1365]){
+ await theaterPage.setViewportSize({width,height:844});
+ assert.equal(await theaterPage.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+}
+await theaterPage.close();
+console.log('PASS: popular theater defaults, limited/all filters, ranking and mobile layout.');
+
 assert.deepEqual(errors,[]);
 await page.screenshot({path:process.env.BROWSER_SCREENSHOT||'/tmp/streamradar-mobile-check.png',fullPage:true});
 await context.close();await browser.close();server?.kill();console.log('PASS: mobile navigation, episode persistence, watchlist filters, backup import, upcoming streaming events, calendar download, detail date and no page errors.');

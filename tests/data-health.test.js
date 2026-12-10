@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {freshness,assessSports,assessNflCoverage,assessCorrection,collectHealth,markdownReport} from '../lib/data-health.js';
+const now=Date.parse('2026-12-10T12:00:00Z'),fresh=new Date(now-60000).toISOString();
+test('freshness rejects missing, stale and implausibly future timestamps',()=>{
+ assert.equal(freshness(fresh,now,120000),'fresh');
+ assert.equal(freshness(fresh,now,1000),'stale');
+ assert.equal(freshness('bad',now,1000),'unknown');
+ assert.equal(freshness(new Date(now+3600000).toISOString(),now,120000),'unknown');
+});
+test('sports counts unique games, no games is not a failure, and partial feed fails',()=>{
+ const event={id:'nhl-1',league:'NHL',provider:'unknown',start:'2026-12-11T12:00:00Z'};
+ const data={fetchedAt:fresh,events:[event,event],leagueStatus:{MLB:{status:'available'}}};
+ const rows=assessSports(data,now);
+ assert.equal(rows.find(r=>r.name==='NHL schedule').status,'warn');
+ assert.match(rows.find(r=>r.name==='NHL schedule').detail,/1 upcoming games; 1 missing/);
+ assert.equal(rows.find(r=>r.name==='MLB schedule').status,'pass');
+ assert.equal(assessSports({...data,partial:true},now)[0].status,'fail');
+});
+test('NFL expiry fails only when a regional game is in the monitoring window',()=>{
+ const sports={events:[{league:'NFL',provider:'fox',start:'2026-12-13T18:00:00Z'}]};
+ assert.equal(assessNflCoverage({status:'expired'},sports,now).status,'fail');
+ assert.equal(assessNflCoverage({status:'expired'},{events:[]},now).status,'warn');
+ assert.equal(assessNflCoverage({status:'available',expiresAt:'2026-12-14T05:00:00Z',assignments:[{}]},sports,now).status,'pass');
+});
+test('expired corrections with matching live subscription do not trigger false alerts',()=>{
+ const e={type:'movie',id:123,service:'netflix',reviewUntil:'2026-12-01'};
+ assert.equal(assessCorrection(e,{flatrate:[{provider_name:'Netflix'}]},'2026-12-10').status,'pass');
+ assert.equal(assessCorrection(e,{},'2026-12-10').status,'warn');
+});
+test('health probe records errors and creates a complete operator summary',async()=>{
+ const get=async path=>{
+  if(path==='/version.json')return {commit:'a'.repeat(40),builtAt:fresh};
+  if(path==='/api/sports')return {events:[],fetchedAt:fresh};
+  if(path.includes('nfl-coverage'))return {status:'expired'};
+  if(path.includes('blackouts'))return {teams:[{}],status:'available'};
+  if(path.includes('ratings'))throw Error('HTTP 503');
+  return {results:[{}],_fetchedAt:fresh};
+ };
+ const rows=await collectHealth({get,now,corrections:[],expectedCommit:'a'.repeat(40)});
+ assert.equal(rows.find(r=>r.name==='Critic scores').status,'fail');
+ assert.equal(rows.find(r=>r.name==='Production version').status,'pass');
+ assert.match(markdownReport(rows,now),/Data health|data health/);
+});
