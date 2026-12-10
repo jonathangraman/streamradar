@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {reconcileNflBroadcasts} from '../lib/nfl-broadcast-reconcile.js';
+const now=Date.parse('2026-12-10T12:00:00Z');
+const game={league:'NFL',espnEventId:'123',start:'2026-12-13T18:00:00Z'};
+const row={espnEventId:'123',date:'2026-12-13',network:'CBS',playByPlay:'A',analyst:'B'};
+const feed=(records=[row],authorized=true,checkedAt='2026-12-10T10:00:00Z')=>({authorized,checkedAt,records});
+const run=feeds=>reconcileNflBroadcasts([game],feeds,{now});
+test('matching independent sources corroborate crews and networks',()=>{const r=run({insider:feed(),awful:feed(),coverage:feed()});assert.equal(r.records['123'].crewCrossVerified,true);assert.equal(r.records['123'].networkCrossVerified,true);assert.equal(r.records['123'].network,'CBS');});
+test('conflicting assignments are withheld',()=>{const r=run({insider:feed(),awful:feed([{...row,analyst:'C',network:'FOX'}])});assert.equal(r.records['123'],undefined);assert.equal(r.conflicts.length,2);});
+test('unapproved stale and mismatched date records are rejected',()=>{assert.deepEqual(run({insider:feed([row],false),awful:feed([row],true,'2026-11-01T12:00:00Z'),coverage:feed([{...row,date:'2026-12-06'}])}).records,{});});
+test('single source can supply a network independently of crew',()=>{const r=run({coverage:feed([{...row,playByPlay:'',analyst:''}])});assert.equal(r.records['123'].network,'CBS');assert.equal(r.records['123'].crewCrossVerified,undefined);});
