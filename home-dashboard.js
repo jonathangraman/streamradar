@@ -34,6 +34,7 @@ export async function loadDashboardSection({section,prefs,library,date,api,sport
   });return {rows,partial};
  }
  if(section==='trending'){
+  if(!selected.length)return {rows:[],partial:false};
   const feeds=await Promise.all(['movie','tv'].map(type=>safe(()=>get('/trending/'+type+'/day?page=1',type))));
   const candidates=unseenTitles(unique(feeds.flatMap(x=>x||[])),library,hideWatched).sort((a,b)=>(b.popularity||0)-(a.popularity||0)).slice(0,14);
   const rows=await map(candidates,async item=>{

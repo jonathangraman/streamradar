@@ -22,5 +22,5 @@ const [home,manifest,trending,sports]=await Promise.all([
  read('/api/tmdb?path=%2Ftrending%2Ftv%2Fday&page=1').then(r=>r.json()),
  read('/api/sports').then(r=>r.json())
 ]);
-if(!home.includes('data-action="tonight"')||!home.includes('trend-day')||!manifest.name||!Array.isArray(trending.results)||!Array.isArray(sports.events))throw Error('Production smoke check failed');
+if(!home.includes('id="home-dashboard"')||!home.includes('id="v-browse"')||!home.includes('trend-day')||!manifest.name||!Array.isArray(trending.results)||!Array.isArray(sports.events))throw Error('Production smoke check failed');
 console.log('Verified live production release',version.commit,'built',version.builtAt,'sports rows',sports.events.length,'trending titles',trending.results.length);
