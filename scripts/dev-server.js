@@ -7,12 +7,23 @@ import ratings from '../api/ratings.js';
 import trailer from '../api/trailer.js';
 import digitalPrices from '../api/digital-prices.js';
 import aiPicks from '../api/ai-picks.js';
+import sports from '../api/sports.js';
+import nflCoverage from '../api/nfl-coverage.js';
+import sportsAdmin from '../api/sports-admin.js';
+import sportsRefresh from '../api/sports-refresh.js';
+const sportsRoutes = {'/api/sports': sports, '/api/nfl-coverage': nflCoverage,
+  '/api/sports-admin': sportsAdmin, '/api/sports-refresh': sportsRefresh};
 const root=path.resolve(fileURLToPath(new URL('..',import.meta.url)));
 try{process.loadEnvFile(path.join(root,'.env.local'));}catch{}
 const files=new Set(['index.html','styles.css','app.js','sports.js','mlb-market.js','personalization.js','home-dashboard.js','preference-sync.js','core.js','accounts.js','auth-client.js','library-sync.js','library-store.js','release-plan.js','vendor/supabase.js','legacy-config.js','manifest.json','sw.js','icon-192.png','icon-512.png']);
 http.createServer(async(req,res)=>{
   res.status=n=>{res.statusCode=n;return res;};res.json=d=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(d));};
-  const name=new URL(req.url,'http://localhost').pathname;
+  const url=new URL(req.url,'http://localhost');
+  const name=url.pathname;
+  if(Object.hasOwn(sportsRoutes,name)){
+    req.query=Object.fromEntries(url.searchParams);
+    return sportsRoutes[name](req,res);
+  }
   if(name==='/api/digital-prices')return digitalPrices(req,res);
   if(name==='/api/tmdb')return tmdb(req,res);if(name==='/api/ratings')return ratings(req,res);if(name==='/api/trailer')return trailer(req,res);
   if(name==='/api/ai-picks'){

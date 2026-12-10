@@ -3,6 +3,8 @@
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {readFile} from 'node:fs/promises';
 let server;
 if(!process.env.BASE_URL){server=spawn(process.execPath,['scripts/dev-server.js'],{cwd:new URL('..',import.meta.url),env:{...process.env,PORT:'8766'},stdio:['ignore','pipe','pipe']});await new Promise((resolve,reject)=>{server.stdout.once('data',resolve);server.once('error',reject);server.once('exit',code=>reject(new Error('Preview server exited '+code)));});}
@@ -78,7 +80,7 @@ await page.locator('[data-episode="1:1"]').check();
 await page.getByRole('button',{name:'Add to watchlist',exact:true}).click();
 await page.getByRole('button',{name:'WATCHLIST',exact:true}).click();
 await page.locator('#wl-search').fill('Review');assert.equal(await page.locator('#wl-grid .card').count(),1);
-assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);assert((await page.locator('#wl-grid .card').first().boundingBox()).width<150);await page.screenshot({path:'/tmp/streamradar-watchlist-mobile.png',fullPage:true});
+assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);assert((await page.locator('#wl-grid .card').first().boundingBox()).width<150);await page.screenshot({path:join(tmpdir(), "streamradar-watchlist-mobile.png"),fullPage:true});
 await page.setViewportSize({width:412,height:500});const watchlistHeaderTop=(await page.locator('#v-watchlist .wl-hdr').boundingBox()).y;assert(await page.locator('#v-watchlist').evaluate(el=>el.scrollHeight-el.clientHeight>50),'Watchlist fixture must have scrollable content');await page.locator('#v-watchlist').evaluate(el=>{el.scrollTop=160;});assert((await page.locator('#v-watchlist .wl-hdr').boundingBox()).y<watchlistHeaderTop-50);await page.locator('#v-watchlist').evaluate(el=>{el.scrollTop=0;});await page.setViewportSize({width:412,height:915});
 await page.locator('#wl-type').selectOption('movie');assert.equal(await page.locator('#wl-grid .card').count(),0);
 await page.locator('#wl-type').selectOption('tv');assert.equal(await page.locator('#wl-grid .card').count(),1);
@@ -129,9 +131,9 @@ await page.getByRole('button',{name:'WATCHLIST',exact:true}).click();await page.
 assert.equal(await page.locator('#wl-grid .card[data-key="movie:3"][data-action="detail"]').count(),1);assert.equal(await page.locator('#wl-grid .card[data-key="movie:4"][data-action="detail"]').count(),1);
 await page.getByRole('button',{name:'UPCOMING',exact:true}).click();await page.locator('#calendar-month').selectOption(day(14).slice(0,7));
 assert.equal(await page.getByRole('button',{name:'UPCOMING',exact:true}).getAttribute('aria-current'),'page');
-await page.screenshot({path:'/tmp/streamradar-upcoming-mobile.png',fullPage:true});
+await page.screenshot({path:join(tmpdir(), "streamradar-upcoming-mobile.png"),fullPage:true});
 await page.setViewportSize({width:1365,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
-await page.screenshot({path:'/tmp/streamradar-upcoming-desktop.png',fullPage:true});
+await page.screenshot({path:join(tmpdir(), "streamradar-upcoming-desktop.png"),fullPage:true});
 // Personalization and calendar regressions. Deterministic schedule and market responses.
 const sportsStart=new Date(Date.now()+86400000).toISOString();
 const stars={id:'nhl-test-dal',title:'Dallas Stars vs Toronto Maple Leafs',league:'NHL',region:'US',source:'https://www.nhl.com/gamecenter/1',start:sportsStart,homeTeamCode:'dal',awayTeamCode:'tor',homeMarketTeam:'DAL',awayMarketTeam:'TOR',provider:'prime',network:'Prime Video',national:false,broadcastTeam:'DAL'};
@@ -155,7 +157,7 @@ for(const width of [320,390,412,1365]){
  const box=await page.locator('#personal-settings').boundingBox();
  assert(box&&box.x>=0&&box.x+box.width<=width+1,'Settings dialog overflows viewport '+width);
  assert.equal(await page.locator('#personal-settings').evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
- await page.screenshot({path:'/tmp/streamradar-settings-'+width+'.png'});
+ await page.screenshot({path:join(tmpdir(), "streamradar-settings-" + width + ".png")});
 }
 await page.getByRole('button',{name:'Save settings',exact:true}).click();
 await page.getByRole('button',{name:'BROWSE',exact:true}).click();await page.locator('#svcs [data-service="mine"][aria-pressed="true"]').waitFor();
@@ -181,7 +183,7 @@ assert.equal(await page.locator('#personal-calendar-export').isVisible(),true);
 for(const width of [320,390,412,1365]){
  await page.setViewportSize({width,height:width<500?800:900});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,'Calendar overflow '+width);
- await page.screenshot({path:'/tmp/streamradar-personal-calendar-'+width+'.png'});
+ await page.screenshot({path:join(tmpdir(), "streamradar-personal-calendar-" + width + ".png")});
 }
 const personalDownload=page.waitForEvent('download');
 await page.locator('#personal-calendar-export').click();
@@ -204,6 +206,48 @@ await deepLink.waitForTimeout(150);
 assert.equal(startupRequests.filter(p=>p?.startsWith('/discover/')||p?.startsWith('/watch/providers/')).length,0);
 console.log('PERF: Sports deep link issued zero Home discovery/provider requests');
 await deepLink.close();
+
+const nflPage=await context.newPage();
+await nflPage.addInitScript(()=>localStorage.setItem('sr_sports_zip',JSON.stringify('')));
+const nflSunday=new Date();
+nflSunday.setUTCDate(nflSunday.getUTCDate()+(7-nflSunday.getUTCDay())%7+7);
+nflSunday.setUTCHours(19,0,0,0);
+const nflDate=nflSunday.toISOString().slice(0,10);
+const nflGame={...stars,id:'nfl-next-week',espnEventId:'12345',title:'Dallas Cowboys vs Philadelphia Eagles',
+ league:'NFL',provider:'fox',network:'FOX',source:'https://www.espn.com/nfl/game/_/gameId/12345',start:nflSunday.toISOString(),
+ broadcastCrew:{playByPlay:'Sample Play By Play',analyst:'Sample Analyst',source:'Programming Insider / Awful Announcing',crossVerified:true}};
+await nflPage.route('**/api/sports',r=>r.fulfill({json:{events:[nflGame]}}));
+await nflPage.route('**/api/nfl-coverage?*',r=>{
+ const zip=new URL(r.request().url()).searchParams.get('zip');
+ const week={status:'available',date:nflDate,expiresAt:new Date(nflSunday.getTime()+86400000).toISOString(),market:'Dallas–Fort Worth',
+  complete:{fox:true},assignments:[{network:'fox',espnId:'12345',station:'KDFW',channel:'4'}]};
+ return r.fulfill({json:zip==='75025'?{...week,weeks:[week]}:{status:'unknown'}});
+});
+await nflPage.goto(base+'/#sports');
+await nflPage.locator('[data-sport-provider]').selectOption('all');
+const nflCard=nflPage.locator('[data-game-details="nfl-next-week"]');
+await nflCard.waitFor();
+assert.match(await nflCard.innerText(),/Sample Play By Play/);
+assert.doesNotMatch(await nflCard.innerText(),/Local market/);
+const nflZip=nflPage.getByRole('textbox',{name:'US ZIP code'});
+await nflZip.fill('75025');
+await nflPage.locator('.sports-zip-form').getByRole('button',{name:'Save'}).click();
+await nflCard.getByText('Local market').waitFor();
+for(const width of [320,390,412,1365]){
+ await nflPage.setViewportSize({width,height:844});
+ await nflCard.click();
+ const nflDialog=nflPage.getByRole('dialog',{name:'Game details'});
+ assert.match(await nflDialog.innerText(),/KDFW 4/);
+ assert.match(await nflDialog.innerText(),/Programming Insider \/ Awful Announcing · Cross-verified/);
+ assert.equal(await nflDialog.evaluate(node=>node.scrollWidth>node.clientWidth+1),false);
+ await nflDialog.getByRole('button',{name:'Close'}).click();
+}
+await nflZip.fill('75020');
+await nflPage.locator('.sports-zip-form').getByRole('button',{name:'Save'}).click();
+await nflCard.getByText('Local market').waitFor({state:'hidden'});
+await nflPage.close();
+console.log('PASS: upcoming NFL announcers, ZIP-specific local station, unknown ZIP fallback, source attribution and Sports details at four widths.');
+
 
 // Compact title and actor details, real provider logo paths, internal navigation.
 const detailPage=await context.newPage();await detailPage.goto(base+'/#detail/tv:42');
@@ -229,13 +273,13 @@ for(const width of [320,390,412,1365]){
  await detailPage.setViewportSize({width,height:width<500?800:900});
  assert.equal(await detailPage.locator('#actor-inner').evaluate(el=>el.scrollWidth>el.clientWidth+1),false,'Actor details overflow '+width);
  assert((await detailPage.locator('.actor-credit img,.actor-credit-placeholder').first().boundingBox()).width<=44);
- await detailPage.screenshot({path:'/tmp/streamradar-actor-'+width+'.png'});
+ await detailPage.screenshot({path:join(tmpdir(), "streamradar-actor-" + width + ".png")});
 }
 await detailPage.locator('.actor-credit').first().click();await detailPage.locator('.title-heading h1').waitFor();assert.match(await detailPage.locator('.title-heading h1').innerText(),/Dracula/);
 for(const width of [320,390,412,1365]){
  await detailPage.setViewportSize({width,height:width<500?800:900});
  assert.equal(await detailPage.locator('#det-inner').evaluate(el=>el.scrollWidth>el.clientWidth+1),false,'Title details overflow '+width);
- await detailPage.screenshot({path:'/tmp/streamradar-title-'+width+'.png'});
+ await detailPage.screenshot({path:join(tmpdir(), "streamradar-title-" + width + ".png")});
 }
 await detailPage.close();
 console.log('PASS: compact title synopsis, provider artwork, no competitor links, collapsed actor biography, filmography paging, search, sort, filters and responsive layouts.');
@@ -436,5 +480,5 @@ assert.equal(await page.locator('#calendar-standard').isVisible(),true);
 console.log('PASS: movie timelines view, direct Upcoming modal, rental and responsive design.');
 
 assert.deepEqual(errors,[]);
-await page.screenshot({path:process.env.BROWSER_SCREENSHOT||'/tmp/streamradar-mobile-check.png',fullPage:true});
+await page.screenshot({path:process.env.BROWSER_SCREENSHOT||join(tmpdir(), "streamradar-mobile-check.png"),fullPage:true});
 await context.close();await browser.close();server?.kill();console.log('PASS: mobile navigation, episode persistence, watchlist filters, backup import, upcoming streaming events, calendar download, detail date and no page errors.');

@@ -6,7 +6,7 @@ import {PGlite} from '@electric-sql/pglite';
 test('real PostgreSQL policies isolate two users and reject anonymous access and ownership changes',async()=>{
  const db=new PGlite();
  try{
-  await db.exec(`create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);
+  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
     grant usage on schema auth,public to anon,authenticated;grant execute on function auth.uid() to anon,authenticated;
     insert into auth.users values ('10000000-0000-4000-8000-0000000000a1'),('10000000-0000-4000-8000-0000000000b2');`);

@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feature/release-reliability, feature/personal-home, feature/data-health, feature/home-browse, feature/hide-kids, feature/upcoming-refresh]
+    branches: [main, feature/release-reliability, feature/personal-home, feature/data-health, feature/home-browse, feature/hide-kids, feature/upcoming-refresh, feature/sports-complete]
   workflow_dispatch:
 permissions:
   contents: read
