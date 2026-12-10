@@ -33,6 +33,34 @@ export function seasonDropDate(episodeCount,episodes){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||numbered.some(e=>e.episode_number>episodeCount||e.air_date!==date))return null;
   return date;
 }
+export function calendarSeasonEpisodes(season, episodeCount, episodes, next, ended=false){
+  const numbered=new Map();
+  for(const episode of episodes){
+    if(Number.isInteger(episode.episode_number)&&episode.episode_number>0){
+      numbered.set(episode.episode_number,episode);
+    }
+  }
+  if(next?.season_number===season&&next.episode_number>0&&next.air_date){
+    numbered.set(next.episode_number,{...numbered.get(next.episode_number),...next});
+  }
+  const schedule=[...numbered.values()].sort((a,b)=>a.episode_number-b.episode_number);
+  const drop=seasonDropDate(episodeCount,schedule);
+  if(drop)return [{date:drop,kind:'season',season,label:`Season ${season} · All ${episodeCount} episodes`}];
+
+  const dates=new Map();
+  for(const episode of schedule){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(episode.air_date||''))continue;
+    if(!dates.has(episode.air_date))dates.set(episode.air_date,[]);
+    dates.get(episode.air_date).push(episode);
+  }
+  return [...dates].map(([date,group])=>{
+    const [first]=group;
+    const number=first.episode_number;
+    if(group.length>1)return {date,kind:'episode',season,episode:number,label:`Season ${season} · ${group.length} episodes`};
+    const finale=number===episodeCount?(ended?' · Series finale':' · Season finale'):'';
+    return {date,kind:'episode',season,episode:number,label:`S${season} E${number} · ${first.name||'Episode'}${finale}`,source:first.releaseSource};
+  });
+}
 export function releaseMilestone(item,now=today()) {
   if(item?.type!=='tv'||!episodeLabelsAllowed(item))return null;
   const ep=item.last_episode_to_air;

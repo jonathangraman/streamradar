@@ -20,13 +20,13 @@ Vercel runtime logs: filter event names `streamradar_api_usage` (completed per-i
 
 Existing deployed Supabase function `streamradar_ai.claim_ai_pick()` uses a locked UTC-month row to reserve at most 200 generation attempts globally per month and enforces a 30-second per-user cooldown. The API validates authentication, catalog candidates and the prompt before claiming a quota slot. It fails closed when the quota cannot be claimed. No retry of model generation; output capped at 1,400 tokens. The JSON user prompt is limited to 20,000 UTF-8 bytes, with history and descriptions shortened if necessary. System instructions and structured-output overhead are separate.
 
-The pinned Claude Haiku 5.5 model currently costs $0.10 per million input tokens and $0.50 per million output tokens for prompts up to 100,000 tokens. At an illustrative 25,000 input and 1,400 output tokens per generation, 200 generations would be approximately $0.64 per month, excluding other services and pricing changes. This is an estimate, **not a provider-enforced dollar ceiling**. Configure an Anthropic workspace spend limit separately if a strict dollar ceiling is required. No provider spend settings or live database quotas were changed.
+GPT-6 Luna currently costs $0.10 per million input tokens and $0.50 per million output tokens at standard rates. At an illustrative 25,000 input and 1,400 output tokens per generation, 200 generations would be approximately $0.64 per month, excluding other services and pricing changes. This is an estimate, **not a provider-enforced dollar ceiling**. Review the OpenAI project's billing and usage limits separately. No provider spend settings or live database quotas were changed.
 
-Set the server-only environment variable `AI_PICKS_ENABLED=false` and redeploy to stop model generation without changing the regular recommendation feature. The existing code policy also supports disabling AI. Never expose the Anthropic key or a privileged Supabase key in the browser.
+Set the server-only environment variable `AI_PICKS_ENABLED=false` and redeploy to stop model generation without changing the regular recommendation feature. The existing code policy also supports disabling AI. Never expose the OpenAI key or a privileged Supabase key in the browser.
 
 ## Outstanding before release
 
 - Confirm required PR checks are enabled in repository settings.
 - Confirm Vercel Git integration creates new deployments automatically; the previous production commit required manual deployment.
 - Restore Firewall permissions and verify a distributed rate limit.
-- Confirm Anthropic workspace spend limits independently of the app's 200-call limit.
+- Confirm OpenAI project usage limits independently of the app's 200-call limit.

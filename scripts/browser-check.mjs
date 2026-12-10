@@ -16,7 +16,8 @@ const show={id:42,type:'tv',name:'Review Series',title:'Review Series',original_
 show.overview='A detective investigates a mysterious disappearance. '+('Each clue reveals a new connection in the town. ').repeat(12);
 show.credits={cast:[{id:77,name:'Test Actor',character:'Detective'}]};
 const tonightShow={...show,id:44,title:'Tonight Test Series',name:'Tonight Test Series',last_episode_to_air:{season_number:2,episode_number:1,air_date:day(0),name:'Today episode'},next_episode_to_air:{season_number:2,episode_number:2,air_date:day(7),name:'Next week'}};
-const batchShow={...show,id:43,name:'Full Season Series',title:'Full Season Series',seasons:[show.seasons[0],{...show.seasons[1],episode_count:3}]};
+const batchShow={...show,id:43,name:'Full Season Series',title:'Full Season Series',seasons:[show.seasons[0],{...show.seasons[1],episode_count:8}]};
+const newShow={...show,id:46,name:'First Season Series',title:'First Season Series',first_air_date:day(7),seasons:[{season_number:1,air_date:day(7),episode_count:2}],last_episode_to_air:null,next_episode_to_air:{season_number:1,episode_number:1,air_date:day(7),name:'Pilot'}};
 const dates=id=>({results:[{iso_3166_1:'US',release_dates:[{type:3,release_date:'2025-01-01',note:''},{type:4,release_date:id===2?day(14):day(-10),note:'Paramount+'}]}]});
 const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{}),args:['--no-sandbox','--disable-gpu','--disable-dev-shm-usage']});
 const context=await browser.newContext({viewport:{width:412,height:915},serviceWorkers:'block'}),errors=[];
@@ -25,7 +26,7 @@ await context.route('**/api/tmdb?*',async route=>{
  const q=new URL(route.request().url()).searchParams,path=q.get('path');let data={results:[]};
  if(path.startsWith('/watch/providers/'))data={results:[{provider_id:2616,provider_name:'Paramount Plus Essential'},{provider_id:8,provider_name:'Netflix'}]};
  else if(path==='/discover/movie')data={page:1,total_pages:1,results:q.get('release_date.gte')===day(0)?[upcoming]:[movie]};
- else if(path==='/discover/tv')data={page:1,total_pages:1,results:q.get('air_date.gte')===day(0)&&q.get('air_date.lte')===day(0)?[tonightShow]:[show,batchShow]};
+ else if(path==='/discover/tv')data={page:1,total_pages:1,results:q.get('air_date.gte')===day(0)&&q.get('air_date.lte')===day(0)?[tonightShow]:q.has('first_air_date.gte')?[newShow]:[show,batchShow]};
  else if(path.startsWith('/trending/tv/'))data={page:1,total_pages:1,results:[show,tonightShow,{...show,id:45,name:'Unavailable Trend',title:'Unavailable Trend'}]};
  else if(path.startsWith('/trending/movie/'))data={page:1,total_pages:1,results:[movie]};
  else if(path==='/search/movie')data={results:[movie]};
@@ -38,11 +39,12 @@ await context.route('**/api/tmdb?*',async route=>{
  else if(path.endsWith('/release_dates'))data=dates(Number(path.split('/')[2]));
  else if(path.startsWith('/tv/42/season/')){const season=Number(path.split('/').at(-1));data={episodes:season===1?[{episode_number:1,name:'Pilot',air_date:'2020-01-01'},{episode_number:2,name:'Second',air_date:day(-1)}]:[{episode_number:1,name:'New season',air_date:day(7)},{episode_number:2,name:'Week two',air_date:day(14)}]};}
  else if(path==='/tv/44/season/2')data={episodes:[{episode_number:1,name:'Today episode',air_date:day(0)},{episode_number:2,name:'Next week',air_date:day(7)}]};
- else if(path==='/tv/43/season/2')data={episodes:[1,2,3].map(episode_number=>({episode_number,name:'Chapter '+episode_number,air_date:day(7)}))};
+ else if(path==='/tv/43/season/2')data={episodes:Array.from({length:8},(_,i)=>({episode_number:i+1,name:'Chapter '+(i+1),air_date:day(7)}))};
+ else if(path==='/tv/46/season/1')data={episodes:[{episode_number:1,air_date:day(7),name:'Pilot'},{episode_number:2,air_date:day(14),name:'Next episode'}]};
  else if(path.startsWith('/movie/')){const id=Number(path.split('/')[2]);data={...(id===1246049?movie:id===2?upcoming:{id,type:'movie',title:'Other movie',original_language:'en',release_date:'2020-01-01'}),release_dates:dates(id)};}
  else if(path.startsWith('/tv/')){
   const id=Number(path.split('/')[2]);
-  data=id===44?tonightShow:id===45?{...show,id:45,name:'Unavailable Trend',title:'Unavailable Trend'}:id===42||id===43?{...(id===43?batchShow:show),external_ids:{imdb_id:'tt0944947'}}:{id,name:'Other series',original_language:'en',networks:[]};
+  data=id===46?newShow:id===44?tonightShow:id===45?{...show,id:45,name:'Unavailable Trend',title:'Unavailable Trend'}:id===42||id===43?{...(id===43?batchShow:show),external_ids:{imdb_id:'tt0944947'}}:{id,name:'Other series',original_language:'en',networks:[]};
  }
  await route.fulfill({json:data});
 });
@@ -100,15 +102,25 @@ await page.locator('#calendar-month').selectOption(day(7).slice(0,7));
 await page.locator('#calendar-stage').selectOption('episode');
 const batchEntry=page.locator('.calendar-entry').filter({hasText:'Full Season Series'});
 assert.equal(await batchEntry.count(),1);
-assert.match(await batchEntry.innerText(),/Season 2 · All 3 episodes/);
+assert.match(await batchEntry.innerText(),/Season 2 · All 8 episodes/);
 assert.match(await page.locator('.calendar-entry').filter({hasText:'S2 E1 · New season'}).innerText(),/Review Series/);
+await page.locator('#calendar-type').selectOption('new-series');
+const newEntries=page.locator('#calendar-list .calendar-entry');
+assert.equal(await newEntries.count(),1);
+assert.match(await newEntries.first().innerText(),/First Season Series/);
+const premieresDownload=page.waitForEvent('download');
+await page.getByRole('button',{name:'Export month',exact:true}).click();
+const premieresICS=await readFile(await (await premieresDownload).path(),'utf8');
+assert.match(premieresICS,/SUMMARY:First Season Series/);
+assert.doesNotMatch(premieresICS,/SUMMARY:Full Season Series|SUMMARY:Review Series|Next episode/);
+await page.locator('#calendar-type').selectOption('all');
 const monthDownload=page.waitForEvent('download');
 await page.getByRole('button',{name:'Export month',exact:true}).click();
 const monthICS=await readFile(await (await monthDownload).path(),'utf8');
 assert.equal((monthICS.match(/^SUMMARY:Full Season Series/gm)||[]).length,1);
-assert.match(monthICS,/SUMMARY:Full Season Series — Season 2 · All 3 episodes/);
+assert.match(monthICS,/SUMMARY:Full Season Series — Season 2 · All 8 episodes/);
 await batchEntry.getByRole('button',{name:'Full Season Series',exact:true}).click();
-await page.locator('#detail-actions').getByText(/Season 2 · All 3 episodes/).waitFor();
+await page.locator('#detail-actions').getByText(/Season 2 · All 8 episodes/).waitFor();
 await page.getByRole('button',{name:'UPCOMING',exact:true}).click();
 await page.locator('#calendar-month').selectOption(day(14).slice(0,7));
 assert.match(await page.locator('.calendar-entry').filter({hasText:'S2 E2 · Week two'}).innerText(),/Review Series/);
@@ -164,6 +176,8 @@ await page.getByRole('button',{name:'BROWSE',exact:true}).click();await page.loc
 await page.reload();
 await page.locator('#svcs [data-service="mine"][aria-pressed="true"]').waitFor();
 await page.getByRole('button',{name:'SPORTS',exact:true}).click();
+assert.equal(await page.locator('[data-sport-league]').inputValue(),'NFL');
+await page.locator('[data-sport-league]').selectOption('NHL');
 await page.locator('[data-game-details="nhl-test-dal"]').waitFor();
 assert.equal(await page.locator('[data-sport-provider]').inputValue(),'mine');
 assert.equal(await page.locator('[data-game-details="nhl-test-ny"]').count(),0);
@@ -201,6 +215,8 @@ console.log('PASS: personalization persistence, filters, favorite-game drilldown
 const deepLink=await context.newPage(),startupRequests=[];
 deepLink.on('request',r=>{if(r.url().includes('/api/tmdb?'))startupRequests.push(new URL(r.url()).searchParams.get('path'));});
 await deepLink.goto(base+'/#sports');
+assert.equal(await deepLink.locator('[data-sport-league]').inputValue(),'NFL');
+await deepLink.locator('[data-sport-league]').selectOption('All leagues');
 await deepLink.locator('[data-game-details="nhl-test-dal"]').waitFor();
 await deepLink.waitForTimeout(150);
 assert.equal(startupRequests.filter(p=>p?.startsWith('/discover/')||p?.startsWith('/watch/providers/')).length,0);
@@ -216,7 +232,8 @@ const nflDate=nflSunday.toISOString().slice(0,10);
 const nflGame={...stars,id:'nfl-next-week',espnEventId:'12345',title:'Dallas Cowboys vs Philadelphia Eagles',
  league:'NFL',provider:'fox',network:'FOX',source:'https://www.espn.com/nfl/game/_/gameId/12345',start:nflSunday.toISOString(),
  broadcastCrew:{playByPlay:'Sample Play By Play',analyst:'Sample Analyst',source:'Programming Insider / Awful Announcing',crossVerified:true}};
-await nflPage.route('**/api/sports',r=>r.fulfill({json:{events:[nflGame]}}));
+const outOfMarketGame={...nflGame,id:'nfl-out-of-market',espnEventId:'67890',title:'Green Bay Packers vs Chicago Bears'};
+await nflPage.route('**/api/sports',r=>r.fulfill({json:{events:[nflGame,outOfMarketGame,stars]}}));
 await nflPage.route('**/api/nfl-coverage?*',r=>{
  const zip=new URL(r.request().url()).searchParams.get('zip');
  const week={status:'available',date:nflDate,expiresAt:new Date(nflSunday.getTime()+86400000).toISOString(),market:'Dallas–Fort Worth',
@@ -227,12 +244,21 @@ await nflPage.goto(base+'/#sports');
 await nflPage.locator('[data-sport-provider]').selectOption('all');
 const nflCard=nflPage.locator('[data-game-details="nfl-next-week"]');
 await nflCard.waitFor();
+assert.equal(await nflPage.locator('[data-sport-league]').inputValue(),'NFL');
+assert.equal(await nflPage.locator('[data-game-details="nhl-test-dal"]').count(),0);
 assert.match(await nflCard.innerText(),/Sample Play By Play/);
 assert.doesNotMatch(await nflCard.innerText(),/Local market/);
 const nflZip=nflPage.getByRole('textbox',{name:'US ZIP code'});
 await nflZip.fill('75025');
 await nflPage.locator('.sports-zip-form').getByRole('button',{name:'Save'}).click();
 await nflCard.getByText('Local market').waitFor();
+const outOfMarketCard=nflPage.locator('[data-game-details="nfl-out-of-market"]');
+assert.equal(await outOfMarketCard.locator('.sports-pills').innerText(),'FOX');
+await outOfMarketCard.click();
+const outOfMarketDialog=nflPage.getByRole('dialog',{name:'Game details'});
+assert.match(await outOfMarketDialog.innerText(),/FOX\s+Out of market/);
+assert.doesNotMatch(await outOfMarketDialog.innerText(),/Sunday Ticket/);
+await outOfMarketDialog.getByRole('button',{name:'Close'}).click();
 for(const width of [320,390,412,1365]){
  await nflPage.setViewportSize({width,height:844});
  await nflCard.click();
@@ -478,6 +504,57 @@ assert.equal(await page.locator('#calendar-standard').isVisible(),false);
 await page.getByRole('button',{name:'Release calendar',exact:true}).click();
 assert.equal(await page.locator('#calendar-standard').isVisible(),true);
 console.log('PASS: movie timelines view, direct Upcoming modal, rental and responsive design.');
+
+const backPage=await context.newPage();
+await backPage.goto(base+'/#browse');
+await backPage.locator('#home-search-input').fill('Review Series');
+await backPage.locator('#grid .search-result').filter({hasText:'Review Series'}).click();
+await backPage.locator('#det-inner h1').waitFor();
+await backPage.locator('.cast-card').filter({hasText:'Test Actor'}).click();
+await backPage.locator('#actor-search').fill('Other Film 10');
+await backPage.locator('.actor-credit').filter({hasText:'Other Film 10'}).click();
+await backPage.locator('#det-inner h1').waitFor();
+await backPage.locator('#det-inner [data-action="back"]').click();
+assert.equal(await backPage.locator('#actor-search').inputValue(),'Other Film 10');
+await backPage.goBack();
+await backPage.locator('#det-inner h1').waitFor();
+assert.match(await backPage.locator('#det-inner h1').innerText(),/Review Series/);
+await backPage.goBack();
+await backPage.locator('#grid .search-result').first().waitFor();
+assert.equal(await backPage.locator('#home-search-input').inputValue(),'Review Series');
+
+await backPage.getByRole('button',{name:'UPCOMING',exact:true}).click();
+await backPage.locator('#calendar-month').selectOption(day(7).slice(0,7));
+await backPage.locator('#calendar-type').selectOption('new-series');
+await backPage.getByRole('button',{name:'First Season Series',exact:true}).click();
+await backPage.locator('#det-inner h1').waitFor();
+await backPage.reload();
+await backPage.locator('#det-inner [data-action="back"]').click();
+await backPage.locator('#v-calendar').waitFor();
+assert.equal(await backPage.locator('#calendar-type').inputValue(),'new-series');
+assert.equal(await backPage.locator('#calendar-month').inputValue(),day(7).slice(0,7));
+await backPage.locator('#calendar-type').selectOption('all');
+await backPage.locator('#calendar-service').selectOption('all');
+await backPage.getByRole('button',{name:'Release timeline for Upcoming Test Film',exact:true}).first().click();
+await backPage.getByRole('button',{name:/View movie details/}).click();
+await backPage.locator('#det-inner h1').waitFor();
+await backPage.locator('#det-inner [data-action="back"]').click();
+await backPage.locator('#movie-journey-dialog').waitFor();
+await backPage.goBack();
+await backPage.locator('#movie-journey-dialog').waitFor({state:'hidden'});
+assert.equal(await backPage.locator('#v-calendar').isVisible(),true);
+await backPage.locator('#v-calendar').getByRole('button',{name:'Settings'}).click();
+await backPage.getByRole('button',{name:'About StreamRadar'}).click();
+await backPage.locator('#v-about [data-action="back"]').click();
+await backPage.locator('#personal-settings').waitFor();
+await backPage.goBack();
+await backPage.locator('#personal-settings').waitFor({state:'hidden'});
+assert.equal(await backPage.locator('#v-calendar').isVisible(),true);
+await backPage.locator('#v-calendar').getByRole('button',{name:'Back',exact:true}).click();
+await backPage.locator('#v-browse').waitFor();
+assert.equal(await backPage.locator('#home-search-input').inputValue(),'Review Series');
+await backPage.close();
+console.log('PASS: app and browser Back restore searches, filters, dialogs, and the previous page after refresh.');
 
 assert.deepEqual(errors,[]);
 await page.screenshot({path:process.env.BROWSER_SCREENSHOT||join(tmpdir(), "streamradar-mobile-check.png"),fullPage:true});
