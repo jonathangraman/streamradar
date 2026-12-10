@@ -556,6 +556,43 @@ assert.equal(await backPage.locator('#home-search-input').inputValue(),'Review S
 await backPage.close();
 console.log('PASS: app and browser Back restore searches, filters, dialogs, and the previous page after refresh.');
 
+const chatPage=await context.newPage();
+await chatPage.route('https://gdfuisnznbzwhskhxlcp.supabase.co/rest/v1/**',r=>r.fulfill({json:r.request().url().includes('account_preferences')?null:[]}));
+await chatPage.addInitScript(()=>{
+ const user={id:'00000000-0000-4000-8000-000000000001',email:'test@example.invalid'};
+ localStorage.setItem('sr_auth_v1',JSON.stringify({access_token:'browser-test-token',refresh_token:'fixture-refresh',expires_at:Math.floor(Date.now()/1000)+3600,user}));
+});
+const chatCalls=[];
+await chatPage.route('**/api/ai-picks',r=>{
+ if(r.request().method()!=='POST')return r.fulfill({json:{enabled:true}});
+ assert.equal(r.request().headers().authorization,'Bearer browser-test-token');
+ chatCalls.push(r.request().postDataJSON());
+ const pick={id:2,type:'movie',title:'Upcoming Test Film',year:'2026',reason:'A tense investigation.',availability:'Stream on Netflix'};
+ return r.fulfill({json:{reply:'Here are a few matches.',picks:[pick]}});
+});
+await chatPage.setViewportSize({width:320,height:760});
+await chatPage.goto(base+'/#foryou');
+const chatInput=chatPage.getByRole('textbox',{name:'What are you in the mood for?'});
+await chatInput.fill('A gritty cop movie');
+await chatInput.press('Enter');
+const chatLog=chatPage.getByRole('log',{name:'Movie chat conversation'});
+await chatLog.getByRole('button',{name:'Upcoming Test Film (2026)'}).waitFor();
+assert.match(await chatLog.innerText(),/Stream on Netflix/);
+await chatInput.fill('Something more recent');
+await chatPage.getByRole('button',{name:'Send',exact:true}).click();
+await chatLog.getByRole('button',{name:'Upcoming Test Film (2026)'}).nth(1).waitFor();
+assert.deepEqual(chatCalls[1],{mode:'chat',turns:[{request:'A gritty cop movie',suggested:['Upcoming Test Film']},{request:'Something more recent',suggested:[]}]});
+assert.equal(await chatPage.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+await chatLog.getByRole('button',{name:'Upcoming Test Film (2026)'}).last().click();
+await chatPage.waitForURL('**/#detail/movie:2');
+await chatPage.goBack();
+await chatLog.getByText('Something more recent',{exact:true}).waitFor();
+await chatPage.getByRole('button',{name:'New chat',exact:true}).click();
+assert.equal(await chatLog.isVisible(),false);
+await chatPage.close();
+console.log('PASS: signed-in movie chat, verified title links, follow-up context, mobile layout and Back navigation.');
+
+
 assert.deepEqual(errors,[]);
 await page.screenshot({path:process.env.BROWSER_SCREENSHOT||join(tmpdir(), "streamradar-mobile-check.png"),fullPage:true});
 await context.close();await browser.close();server?.kill();console.log('PASS: mobile navigation, episode persistence, watchlist filters, backup import, upcoming streaming events, calendar download, detail date and no page errors.');
