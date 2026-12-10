@@ -300,6 +300,12 @@ export function providerIds(catalog, service) {
   return catalog.filter(p=>defs.some(def=>def.match(p.provider_name))).map(p=>p.provider_id);
 }
 
+// TMDB Kids and Family classifications; animation alone is not children's content.
+export function isKidsTitle(item){
+ const ids=[...(Array.isArray(item?.genre_ids)?item.genre_ids:[]),...(Array.isArray(item?.genres)?item.genres.map(g=>g?.id):[])].map(Number);
+ return ids.includes(10762)||ids.includes(10751);
+}
+export function filterKidsTitles(titles,hide=false){return hide?titles.filter(item=>!isKidsTitle(item)):titles;}
 export function unseenTitles(titles,library,hide=true){const seen=new Set((library.seen||[]).map(keyOf));return hide?titles.filter(x=>!seen.has(keyOf(x))||hasNewEpisodes(x,library)):titles;}
 export function pickSubscriptionOffers(offers,services=[]){return (offers?.flatrate||[]).filter(p=>!services.length||services.some(id=>serviceDefinitions.find(s=>s.id===id)?.match(p.provider_name)));}
 

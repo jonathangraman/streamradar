@@ -3,7 +3,7 @@ import {readPersonal,savePersonal,setActivePersonal,normalizePersonal,serviceCho
 import {homeSections,normalizeDashboard,loadDashboardSection} from './home-dashboard.js';
 import {PreferenceSync,normalizePreferences,writeGuestPreferences} from './preference-sync.js';
 import {buildReleasePlan,movieWindowEvents,formatDigitalQuote,showMovieJourney} from './release-plan.js';
-import {classifyTheatricalRelease,matchesTheaterFilter,theaterBrowseCompare,displayOfferGroups,seasonalCollections,featuredSeason,seasonalQueries,createRequestCache,theaterNewestFirst,validRating,eligibleCalendarSeries,mergeRemembered,setEpisodeProgress,hasNewEpisodes,filterWatchlist,resolvedEvent,movieStreamingEvents,futureMovieQuery,episodeLabelsAllowed,streamingArrival,streamingArrivalQuery,matchesOriginalSeries,matchesOriginalMovie,matchesReality,catalogBatchTarget,catalogScanLimit,scheduledVerifiedReleases,browseGenres,matchesBrowseGenre,activeVerifiedOffers,withVerifiedUSOffers,unseenTitles,matchesPickYear,rankRecommendations,pickSubscriptionOffers,upcomingPremiere,upcomingSeasonQuery,isOriginalSeries,keyOf,isEnglish,isNarrativeMovie,pickGenres,pickGenreIds,pickKeyword,matchesPick,parseRoute,normalize,escapeHTML as esc,formatDate,today,shiftedDate,activityDate,recentActivityFirst,contentLabels,seasonDropDate,releaseMilestone,newestFirst,catalogQuery,normalizeZip,theaterURL,calendarEvent,emptyLibrary,migrateLegacy,updateLibrary,commitLibrary,createSequence,serviceDefinitions,providerIds} from './core.js';
+import {filterKidsTitles,classifyTheatricalRelease,matchesTheaterFilter,theaterBrowseCompare,displayOfferGroups,seasonalCollections,featuredSeason,seasonalQueries,createRequestCache,theaterNewestFirst,validRating,eligibleCalendarSeries,mergeRemembered,setEpisodeProgress,hasNewEpisodes,filterWatchlist,resolvedEvent,movieStreamingEvents,futureMovieQuery,episodeLabelsAllowed,streamingArrival,streamingArrivalQuery,matchesOriginalSeries,matchesOriginalMovie,matchesReality,catalogBatchTarget,catalogScanLimit,scheduledVerifiedReleases,browseGenres,matchesBrowseGenre,activeVerifiedOffers,withVerifiedUSOffers,unseenTitles,matchesPickYear,rankRecommendations,pickSubscriptionOffers,upcomingPremiere,upcomingSeasonQuery,isOriginalSeries,keyOf,isEnglish,isNarrativeMovie,pickGenres,pickGenreIds,pickKeyword,matchesPick,parseRoute,normalize,escapeHTML as esc,formatDate,today,shiftedDate,activityDate,recentActivityFirst,contentLabels,seasonDropDate,releaseMilestone,newestFirst,catalogQuery,normalizeZip,theaterURL,calendarEvent,emptyLibrary,migrateLegacy,updateLibrary,commitLibrary,createSequence,serviceDefinitions,providerIds} from './core.js';
 import {legacy} from './legacy-config.js';
 import {mountAccounts,accountState} from './accounts.js';
 import {client as accountClient} from './auth-client.js';
@@ -20,16 +20,16 @@ const catalogPersonal=()=>personal.services.filter(id=>serviceDefinitions.some(s
 const defaultService=()=>personal.only&&catalogPersonal().length?'mine':'all';
 service=defaultService();
 let catalogController=null,homeLoaded=false,homeScroll=0,dashboardScroll=0,searchResults=[],searchOfferText=new Map();
-let hideWatched=preferences.hideWatched!==false;
+let hideWatched=preferences.hideWatched!==false,hideKids=preferences.hideKids===true;
 let scope=preferences.catalogScope==='catalog'?'catalog':'originals',reality='exclude';
 let pickMedia=['all','movie','tv'].includes(preferences.media)?preferences.media:'all',pickGenre=pickGenres.some(g=>g.id===preferences.genre)?preferences.genre:'all';
 const pickYears=Array.from({length:new Date().getFullYear()-1899},(_,i)=>String(new Date().getFullYear()-i));
 let pickYear=pickYears.includes(String(preferences.year))?String(preferences.year):'all',similarSeed=null;
 let pickServices=Array.isArray(preferences.services)?preferences.services.filter(id=>serviceDefinitions.some(s=>s.id===id&&!['all','theaters'].includes(id))):[];
 if(personal.only&&catalogPersonal().length)pickServices=catalogPersonal();
-function currentPreferences(){return normalizePreferences({personal,dashboard:dashboardSections,browse:{hideWatched,catalogScope:scope,reality,media:pickMedia,genre:pickGenre,year:pickYear,services:pickServices}});}
+function currentPreferences(){return normalizePreferences({personal,dashboard:dashboardSections,browse:{hideWatched,hideKids,catalogScope:scope,reality,media:pickMedia,genre:pickGenre,year:pickYear,services:pickServices}});}
 function persistPreferences(){const value=currentPreferences();if(accountState.user)preferenceSync.save(value);else writeGuestPreferences(localStorage,value);}
-const visibleTitles=titles=>unseenTitles(titles,library,hideWatched);
+const visibleTitles=titles=>filterKidsTitles(unseenTitles(titles,library,hideWatched),hideKids);
 function refreshHome(){if(route.view==='home'){renderHomeDashboard();return;}if(route.view!=='browse')return;const q=$('home-search-input').value.trim();if(q)search(q);else loadCatalog();}
 
 const initialRoute=parseRoute(location.hash);
@@ -913,8 +913,9 @@ window.addEventListener('storage',event=>{
  if(!event.key?.startsWith('sr_'))return;
  try{if(accountState.user){accountState.cloud.reconcile();}else{loadLibrary();if(route.view==='home')renderHomeDashboard();else if(route.view==='browse')renderActiveHome();else if(route.view==='watchlist')renderWatchlist();else if(route.view==='detail'){renderDetailActions();if(detailItem?.type==='tv')renderEpisodes(detailItem);}}}catch{toast('Could not refresh changes from another tab. Your saved operations remain on this device.');}
 });
-$('hide-watched').checked=hideWatched;
+$('hide-watched').checked=hideWatched;$('hide-kids').checked=hideKids;
 $('hide-watched').addEventListener('change',()=>{const prior=hideWatched;hideWatched=$('hide-watched').checked;try{persistPreferences();refreshHome();}catch{hideWatched=prior;$('hide-watched').checked=prior;toast('Could not save your preference.');}});
+$('hide-kids').addEventListener('change',()=>{const prior=hideKids;hideKids=$('hide-kids').checked;try{persistPreferences();refreshHome();}catch{hideKids=prior;$('hide-kids').checked=prior;toast('Could not save your preference.');}});
 $('home-search-input').addEventListener('input',onSearch);
 $('home-search-input').addEventListener('keydown',e=>{if(e.key==='Escape'){clearSearch();}if(e.key==='Enter'){clearTimeout(searchTimer);search($('home-search-input').value.trim());}});
 
@@ -947,7 +948,7 @@ async function populateDashboard(node,retry=false){
  dashboardState.set(id,{pending:true});body.innerHTML='<p class="dashboard-note" role="status">Checking…</p>';
  const current=()=>generation===dashboardGeneration&&node.isConnected;
  try{
-  const result=await loadDashboardSection({section:id,prefs:structuredClone(personal),library:structuredClone(library),date:today(),api,sports:personalSports,hideWatched});
+  const result=await loadDashboardSection({section:id,prefs:structuredClone(personal),library:structuredClone(library),date:today(),api,sports:personalSports,hideWatched,hideKids});
   if(!current())return;
   const empty=id==='continue'?'No unwatched episodes in your followed series.':id==='trending'&&!catalogPersonal().length?'Select your streaming services in Settings.':id==='trending'?'No matching trending subscriptions found.':'No matching scheduled releases found.';
   body.innerHTML=(result.rows.length?result.rows.slice(0,3).map(row=>dashboardCard(row,id)).join(''):'<p class="dashboard-note">'+empty+'</p>')+(result.partial?'<p class="dashboard-note">Some sources unavailable. <button class="text-button" data-action="dashboard-retry">Retry</button></p>':'')+'<button class="text-button dashboard-see-all" data-action="dashboard-all" data-section="'+id+'">See all '+(id==='continue'?'followed series':id==='soon'?'upcoming':id)+'</button>';
@@ -958,7 +959,7 @@ function renderHomeDashboard(){
  const root=$('home-dashboard');if(!root)return;
  if(route.view!=='home')return;
  root.hidden=false;
- const signature=JSON.stringify([accountState.epoch,today(),dashboardSections,personal,hideWatched,library.watchlist.map(keyOf),library.seen.map(keyOf),library.progress]);
+ const signature=JSON.stringify([accountState.epoch,today(),dashboardSections,personal,hideWatched,hideKids,library.watchlist.map(keyOf),library.seen.map(keyOf),library.progress]);
  if(signature!==dashboardSignature){
   const existing=new Map([...root.querySelectorAll('details')].map(x=>[x.dataset.section,x.open]));
   dashboardSignature=signature;dashboardGeneration++;dashboardState.clear();
@@ -973,8 +974,8 @@ function applySyncedPreferences(value,signedIn){
  if(before===JSON.stringify(next))return;
  const personalChanged=JSON.stringify(personal)!==JSON.stringify(next.personal);
  personal=next.personal;dashboardSections=next.dashboard;
- hideWatched=next.browse.hideWatched;scope=next.browse.catalogScope;pickMedia=next.browse.media;pickGenre=next.browse.genre;pickYear=next.browse.year;pickServices=next.browse.services;
- $('hide-watched').checked=hideWatched;
+ hideWatched=next.browse.hideWatched;hideKids=next.browse.hideKids;scope=next.browse.catalogScope;pickMedia=next.browse.media;pickGenre=next.browse.genre;pickYear=next.browse.year;pickServices=next.browse.services;
+ $('hide-watched').checked=hideWatched;$('hide-kids').checked=hideKids;
  if(personalChanged){service=defaultService();network='all';calendarFilters.service=personal.only&&catalogPersonal().length?'mine':'all';$('calendar-service').value=calendarFilters.service;personalGames=null;personalGamesRun++;personalGamesPending=false;}
  homeLoaded=false;renderServices();
  if(route.view==='home'||route.view==='browse')refreshHome();else if(route.view==='sports')void renderSports($('sports-list'));else if(route.view==='calendar')renderCalendar();else if(route.view==='foryou')renderForYou();
