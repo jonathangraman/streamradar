@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {makeHandler,validatePicks} from '../api/ai-picks.js';
+import {makeHandler,validatePicks,AI_PROMPT_MAX_BYTES,AI_OUTPUT_MAX_TOKENS} from '../api/ai-picks.js';
 
 const history=[1,2,3].map(id=>({media_type:'movie',tmdb_id:id,item:{title:'Saved '+id},state:{rating:id+2}}));
 function fixture(overrides={}){
@@ -52,4 +52,21 @@ test('status verifies configuration without exposing a secret or calling any pro
   await handler({method:'GET'},res);
   assert.equal(res.code,200);assert.deepEqual(res.body,{provider:'Claude',configured:true,enabled:false});assert(!JSON.stringify(res.body).includes('test-secret'));
  }finally{if(saved===undefined)delete process.env.ANTHROPIC_API_KEY;else process.env.ANTHROPIC_API_KEY=saved;}
+});
+
+test('AI input payload is bounded even with long Unicode descriptions and history',async()=>{
+ const large=Array.from({length:64},(_,i)=>({media_type:'movie',tmdb_id:i+100,item:{title:'🎬'.repeat(160),genre_ids:[18,27,'invalid']},state:{rating:4}}));
+ let payload;
+ const f=fixture({catalog:async()=>({title:'🎬'.repeat(160),release_date:'2020-01-01',original_language:'en',genres:[{name:'Drama'}],overview:'🎬'.repeat(400),'watch/providers':{results:{US:{flatrate:[{provider_name:'Netflix'}]}}}}),generate:async opts=>{payload=opts;return {output:{picks:[{key:'movie:4',reason:'Matches your library'}]}};}});
+ f.client.from=()=>({select:()=>({eq:()=>({order:()=>({limit:async()=>({data:large})})})})});
+ const res=await f.run({candidates:Array.from({length:24},(_,i)=>'movie:'+(i+4))});
+ assert.equal(res.code,200);
+ assert(Buffer.byteLength(payload.prompt)<=AI_PROMPT_MAX_BYTES);assert.equal(payload.maxOutputTokens,AI_OUTPUT_MAX_TOKENS);
+ assert.equal(f.calls.quota,1);
+ assert(JSON.parse(payload.prompt).history.every(x=>x.genres.every(Number.isInteger)));
+});
+test('runtime AI kill switch stops generation and quota claims',async()=>{
+ const old=process.env.AI_PICKS_ENABLED;process.env.AI_PICKS_ENABLED='false';
+ try{const f=fixture();assert.equal((await f.run()).code,503);assert.equal(f.calls.quota,0);assert.equal(f.calls.generate,0);}
+ finally{if(old===undefined)delete process.env.AI_PICKS_ENABLED;else process.env.AI_PICKS_ENABLED=old;}
 });

@@ -141,7 +141,7 @@ await context.route('**/api/nba-blackouts?*',r=>r.fulfill({json:{teams:[]}}));
 await context.route('**/api/nfl-coverage?*',r=>r.fulfill({json:{status:'unknown'}}));
 await page.getByRole('button',{name:'HOME',exact:true}).click();
 await page.setViewportSize({width:320,height:640});
-await page.locator('#v-home [data-action="settings"]').click();
+await page.locator('#v-home .hdr [data-action="settings"]').click();
 await page.locator('#personal-settings').waitFor({state:'visible'});
 await page.locator('[data-personal-service="prime"]').check();
 await page.locator('[data-personal-service="paramount"]').check();
@@ -276,6 +276,29 @@ for(const action of ['home','watchlist','upcoming','sports','foryou']){
  }
 }
 console.log('PASS: all five main navigation pages fit 320/390/412/1365px widths; library administration available from Settings.');
+// Dashboard previews load on demand and can be hidden without altering the catalog.
+const dashboardPage=await context.newPage();
+await dashboardPage.goto(base+'/#home');await dashboardPage.locator('#grid .card').first().waitFor();
+assert.equal(await dashboardPage.locator('#home-dashboard details').count(),4);
+assert.equal(await dashboardPage.locator('#home-dashboard details[open]').count(),0);
+await dashboardPage.locator('#home-dashboard details[data-section="trending"] summary').click();
+await dashboardPage.locator('#home-dashboard details[data-section="trending"] .dashboard-item').first().waitFor();
+assert.equal(await dashboardPage.locator('#home-dashboard details[data-section="trending"] .dashboard-item').filter({hasText:'Unavailable Trend'}).count(),0);
+await dashboardPage.locator('#home-search-input').fill('Dracula');
+assert.equal(await dashboardPage.locator('#home-dashboard').isVisible(),false);
+await dashboardPage.locator('#home-search-clear').click();await dashboardPage.locator('#home-dashboard').waitFor();
+await dashboardPage.locator('#home-dashboard [data-action="settings"]').click();
+await dashboardPage.locator('[data-dashboard-section="trending"]').uncheck();
+await dashboardPage.locator('#personal-form button[type="submit"]').click();
+assert.equal(await dashboardPage.locator('#home-dashboard details[data-section="trending"]').count(),0);
+await dashboardPage.reload();await dashboardPage.locator('#home-dashboard').waitFor();
+assert.equal(await dashboardPage.locator('#home-dashboard details[data-section="trending"]').count(),0);
+for(const width of [320,390,412,1365]){
+ await dashboardPage.setViewportSize({width,height:844});
+ assert.equal(await dashboardPage.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,'Dashboard overflow '+width);
+}
+await dashboardPage.close();
+console.log('PASS: lazy dashboard trending, search isolation, persistent section customization, mobile layout.');
 assert.deepEqual(errors,[]);
 await page.screenshot({path:process.env.BROWSER_SCREENSHOT||'/tmp/streamradar-mobile-check.png',fullPage:true});
 await context.close();await browser.close();server?.kill();console.log('PASS: mobile navigation, episode persistence, watchlist filters, backup import, upcoming streaming events, calendar download, detail date and no page errors.');

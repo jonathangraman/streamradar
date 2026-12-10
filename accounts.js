@@ -3,7 +3,7 @@ import {CloudLibrary,mergeGuestLibrary} from './library-sync.js';
 import {emptyLibrary,escapeHTML as esc} from './core.js';
 
 export const accountState={user:null,cloud:null,epoch:0};
-export function mountAccounts({readGuest,setLibrary,validateLibrary,toast}){
+export function mountAccounts({readGuest,setLibrary,validateLibrary,toast,onIdentityChange=()=>{},onPreferencesRefresh=()=>{}}){
   const dialog=document.getElementById('account-dialog'),content=document.getElementById('account-content');
   let mode=recoveryRequested?'password':'signin',status='',busy=false,identity,googleEnabled=false;
   const message=text=>{const target=document.getElementById('account-message');if(target)target.textContent=text;};
@@ -27,7 +27,7 @@ export function mountAccounts({readGuest,setLibrary,validateLibrary,toast}){
     if(identity===user?.id)return;
     identity=user?.id;accountState.epoch++;accountState.user=user;
     status=user?'Loading library…':'';
-    setLibrary(emptyLibrary());render();
+    setLibrary(emptyLibrary());render();void onIdentityChange(user);
     if(user)await cloud.select(user);
     else{await cloud.select(null);setLibrary(readGuest());}
     render();
@@ -43,7 +43,7 @@ export function mountAccounts({readGuest,setLibrary,validateLibrary,toast}){
       if(action==='google'){
         const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+'/',scopes:'openid email profile'}});if(error)throw error;
       }
-      if(action==='sync'){await cloud.sync();message(status);}
+      if(action==='sync'){await Promise.all([cloud.sync(),onPreferencesRefresh()]);message(status);}
       if(action==='import'){
         const next=mergeGuestLibrary(cloud.library,readGuest());cloud.save(next);setLibrary(next);await cloud.sync();message('Browser saves imported. '+status);
       }
@@ -77,7 +77,7 @@ export function mountAccounts({readGuest,setLibrary,validateLibrary,toast}){
     if(event==='PASSWORD_RECOVERY'){mode='password';render();if(!dialog.open)dialog.showModal();}
     void select(session);
   },0);});
-  const refresh=()=>{if(accountState.user&&document.visibilityState==='visible')void cloud.sync();};
+  const refresh=()=>{if(accountState.user&&document.visibilityState==='visible'){void cloud.sync();void onPreferencesRefresh();}};
   void googleAvailable.then(enabled=>{googleEnabled=enabled;const button=content.querySelector('[data-account-action="google"]');if(button)button.hidden=!enabled;});
   window.addEventListener('online',refresh);document.addEventListener('visibilitychange',refresh);setInterval(refresh,30000);
   void select(initialSession).then(()=>{render();if(recoveryRequested||callbackError){dialog.showModal();if(callbackError)message(callbackError);}});

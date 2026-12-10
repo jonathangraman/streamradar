@@ -1,3 +1,4 @@
+import {protectApi} from '../lib/api-guard.js';
 const normalized=value=>String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/\((?:19|20)\d{2}\)/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 export function selectStoreMovie(movie,results){
  const names=new Set([movie.title,movie.original_title].filter(Boolean).map(normalized));
@@ -13,7 +14,7 @@ export function storeQuote(movie,result,checkedAt=new Date().toISOString()){
  const prices=(sd,hd)=>[{format:'SD',amount:sd},{format:'HD',amount:hd}].filter(x=>typeof x.amount==='number'&&Number.isFinite(x.amount)&&x.amount>0&&x.amount<1000);
  return {matched:true,status:'listed',provider:'Apple TV Store',currency:'USD',title:result.trackName,url:result.trackViewUrl,rent:prices(result.trackRentalPrice,result.trackHdRentalPrice),buy:prices(result.trackPrice,result.trackHdPrice),checkedAt,priceNote:'Current US store listing; not a promise of the launch price. Rental and purchase are separate from subscription streaming.'};
 }
-export default async function handler(req,res){
+async function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
  const id=Number(new URL(req.url,'http://localhost').searchParams.get('id'));if(!Number.isSafeInteger(id)||id<=0)return res.status(400).json({error:'Invalid movie'});
  if(!process.env.TMDB_READ_TOKEN)return res.status(503).json({error:'Movie lookup is not configured.'});
@@ -25,3 +26,5 @@ export default async function handler(req,res){
   return res.status(200).json(match?storeQuote(movie,match):{matched:false,status:'unannounced',provider:'Apple TV Store',checkedAt:new Date().toISOString(),priceNote:'No unambiguous matching US store price. Future rental and purchase prices may not be announced.'});
  }catch{res.setHeader('Cache-Control','no-store');return res.status(503).json({matched:false,status:'unavailable',error:'Digital prices could not be checked. Please retry.'});}
 }
+
+export default protectApi('digital-prices',handler);
