@@ -255,7 +255,7 @@ assert(trendRequests.includes('/trending/tv/week'));
 await trendPage.locator('#svcs [data-service="netflix"]').click();
 await trendPage.getByText('No trending titles match these filters.',{exact:false}).waitFor();
 await trendPage.getByRole('button',{name:'HOME',exact:true}).click();await trendPage.locator('#home-dashboard [data-section="tonight"] .dashboard-see-all').click();
-await trendPage.locator('#calendar-personal .personal-calendar-row').filter({hasText:'Tonight Test Series'}).waitFor();
+await trendPage.locator('#calendar-personal .calendar-entry').filter({hasText:'Tonight Test Series'}).waitFor();
 assert.match(await trendPage.locator('#personal-calendar-list').innerText(),/Today episode/);
 assert.doesNotMatch(await trendPage.locator('#personal-calendar-list').innerText(),/Next week/);
 assert.equal(await trendPage.locator('#calendar-month').isVisible(),false);
