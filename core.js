@@ -443,7 +443,27 @@ export function eligibleCalendarSeries(item,saved=false){return saved||(matchesO
 
 // Correct only an officially announced US streaming premiere. Later episodes
 // retain their source dates; a premiere never proves a whole-season release.
+// Official Apple release calendar, date-only (not early streaming timestamps).
+const appleSchedules=[
+ {id:292741,title:'nocturne',premiere:'2026-10-30',total:10,source:'https://www.apple.com/tv-pr/news/2026/07/apple-tvs-thrilling-new-crime-drama-nocturne-starring-liev-schreiber-zazie-beetz-and-stephen-graham-to-make-global-debut-on-friday-october-30/'},
+ {title:'12 12 12',premiere:'2026-11-13',total:8,source:'https://www.apple.com/tv-pr/news/2026/10/apple-tv-unveils-trailer-for-gripping-heist-drama-12-12-12-starring-and-executive-produced-by-emmy-award-nominee-anthony-mackie-and-golden-globe-award-nominee-jamie-dornan/'}
+];
+const appleTitle=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+export function correctAppleEpisodes(data,path,now=today()){
+ const match=/^\/tv\/(\d+)(?:\/season\/(\d+))?$/.exec(path);if(!match||!data)return data;
+ const entry=appleSchedules.find(x=>x.id===Number(match[1])||(!match[2]&&appleTitle(data.name||data.original_name)===x.title&&(data.networks||[]).some(n=>n.id===2552||/apple tv/i.test(n.name||'')))|| (match[2]&&x.title==='12 12 12'&&appleTitle(data.name)==='12 12 12'));
+ if(!entry)return data;
+ const date=n=>shiftedDate(entry.premiere,Math.max(0,n-2)*7);
+ const fix=ep=>ep&&ep.season_number===1&&ep.episode_number>=1&&ep.episode_number<=entry.total?{...ep,air_date:date(ep.episode_number),releaseSource:entry.source}:ep;
+ if(match[2])return Number(match[2])===1?{...data,air_date:entry.premiere,episodes:(data.episodes||[]).map(ep=>fix({...ep,season_number:1}))}:data;
+ const known=[data.last_episode_to_air,data.next_episode_to_air].filter(Boolean);
+ const build=n=>fix({...known.find(ep=>ep.season_number===1&&ep.episode_number===n),season_number:1,episode_number:n});
+ const numbers=Array.from({length:entry.total},(_,i)=>i+1);
+ const last=numbers.filter(n=>date(n)<=now).at(-1),next=numbers.find(n=>date(n)>now);
+ return {...data,first_air_date:entry.premiere,seasons:(data.seasons||[]).map(v=>v.season_number===1?{...v,air_date:entry.premiere}:v),last_episode_to_air:last?build(last):null,next_episode_to_air:next?build(next):null};
+}
 export function correctUSSeriesRelease(data,path,now=today()){
+ data=correctAppleEpisodes(data,path,now);
  const match=/^\/tv\/(\d+)(?:\/season\/(\d+))?$/.exec(path);if(!match)return data;
  const entry=verifiedUSOffers.find(x=>x.type==='tv'&&x.season&&x.id===Number(match[1])&&now<=x.reviewUntil);if(!entry)return data;
  const correct=ep=>ep?.season_number===entry.season&&ep.episode_number===1?{...ep,air_date:entry.start,releaseSource:entry.source}:ep;
