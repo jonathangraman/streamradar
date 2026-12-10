@@ -192,6 +192,8 @@ await page.locator('#svcs [data-service="mine"][aria-pressed="true"]').waitFor()
 await page.getByRole('button',{name:'SPORTS',exact:true}).click();
 assert.equal(await page.locator('[data-sport-league]').inputValue(),'NFL');
 await page.locator('[data-sport-league]').selectOption('NHL');
+await page.locator('.sports-zip-form input[name=zip]').fill('75025');
+await page.locator('.sports-zip-form button[type=submit]').click();
 await page.locator('[data-game-details="nhl-test-dal"]').waitFor();
 assert.equal(await page.locator('[data-sport-provider]').inputValue(),'mine');
 assert.equal(await page.locator('[data-game-details="nhl-test-ny"]').count(),0);
@@ -231,6 +233,7 @@ deepLink.on('request',r=>{if(r.url().includes('/api/tmdb?'))startupRequests.push
 await deepLink.goto(base+'/#sports');
 assert.equal(await deepLink.locator('[data-sport-league]').inputValue(),'NFL');
 await deepLink.locator('[data-sport-league]').selectOption('All leagues');
+await deepLink.locator('[data-show-all-games]').click();
 await deepLink.locator('[data-game-details="nhl-test-dal"]').waitFor();
 await deepLink.waitForTimeout(150);
 assert.equal(startupRequests.filter(p=>p?.startsWith('/discover/')||p?.startsWith('/watch/providers/')).length,0);
