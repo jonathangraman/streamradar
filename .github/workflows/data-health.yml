@@ -1,0 +1,27 @@
+name: Data health
+on:
+  schedule:
+    - cron: '17 11,23 * * *'
+  workflow_dispatch:
+  push:
+    branches: [feature/data-health]
+permissions:
+  contents: read
+concurrency:
+  group: data-health-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  health-dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check live feeds and publish health dashboard
+        run: node scripts/data-health.mjs
+        env:
+          EXPECTED_COMMIT: ${{ github.ref == 'refs/heads/main' && github.sha || '' }}
