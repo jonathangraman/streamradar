@@ -1,3 +1,4 @@
+import {protectApi} from '../lib/api-guard.js';
 // Preview-only NFL regional coverage. No live third-party scraping.
 // Authorized data can be supplied as NFL_COVERAGE_JSON (see schema below).
 // Small manual Week 14 fixture: Dallas assignments independently identified by the user.
@@ -31,7 +32,7 @@ export function lookupCoverage(zip,data=fixture,now=Date.now()){
  }
  return {status:assignments.length?'available':'unknown',dma,date,expiresAt:data.expiresAt,market:String(market.name||dma),preview:data===fixture,complete,assignments};
 }
-export default function handler(req,res){
+function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
  // Manual dated personal-use coverage; no automated third-party retrieval.
  try{
@@ -41,3 +42,5 @@ export default function handler(req,res){
  return res.status(result.status==='invalid'?400:200).json(result);
  }catch{return res.status(503).json({status:'unavailable'});}
 }
+
+export default protectApi('nfl-coverage',handler);
