@@ -976,6 +976,7 @@ async function openMovieJourney(item,restoring=false){
  }catch{if(current())target.innerHTML='<p class="empty">Could not load release dates. <button class="text-button" data-action="retry-journey">Retry</button></p>';}
 }
 
+const chatCardsPageSize=8;
 let chatTurns=[],chatProgress='',chatError='',chatEpoch=-1;
 
 function resetMovieChat(){
@@ -984,6 +985,7 @@ function resetMovieChat(){
 function renderMovieChat(scrollToLatest=false){
  if(chatEpoch!==accountState.epoch){chatEpoch=accountState.epoch;resetMovieChat();}
  const signedIn=Boolean(accountState.user),log=$('movie-chat-log');
+ $('movie-chat').hidden=Boolean(similarSeed);
  $('movie-chat-sign-in').hidden=signedIn;
  $('movie-chat-form').hidden=!signedIn;
  $('movie-chat-reset').hidden=!signedIn||!chatTurns.length;
@@ -997,10 +999,19 @@ function renderMovieChat(scrollToLatest=false){
  </div>`).join('');
  if(scrollToLatest)log.scrollTop=log.lastElementChild?.offsetTop||0;
  const latest=chatTurns.findLast(turn=>turn.reply);
- const picks=signedIn?visibleRecommendationCards(latest?.picks||[]):[];
- $('movie-chat-results').hidden=!picks.length;
- $('movie-chat-cards').innerHTML=picks.map(pick=>recommendationCard(pick,pick.availability||'US streaming availability unconfirmed')).join('');
+ const picks=signedIn&&!similarSeed?visibleRecommendationCards(latest?.picks||[]):[];
+ const visible=latest?.showAll?picks:picks.slice(0,chatCardsPageSize);
+ $('movie-chat-results').hidden=!visible.length;
+ $('movie-chat-cards').innerHTML=visible.map(pick=>recommendationCard(pick,pick.availability||'US streaming availability unconfirmed')).join('');
+ $('movie-chat-more').hidden=visible.length>=picks.length;
 }
+$('movie-chat-more').addEventListener('click',()=>{
+ const latest=chatTurns.findLast(turn=>turn.reply);
+ if(!latest)return;
+ latest.showAll=true;
+ renderMovieChat();
+ $('movie-chat-cards').querySelectorAll('button[data-action="detail"]')[chatCardsPageSize]?.focus();
+});
 $('movie-chat-reset').addEventListener('click',()=>{resetMovieChat();renderMovieChat();$('movie-chat-request').focus();});
 $('movie-chat-form').addEventListener('submit',async event=>{
  event.preventDefault();

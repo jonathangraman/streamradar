@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeHandler,validatePicks,AI_PROMPT_MAX_BYTES,AI_OUTPUT_MAX_TOKENS} from '../api/ai-picks.js';
 
+import {chatReleaseYears} from '../lib/movie-chat.js';
+
 const history=[1,2,3].map(id=>({media_type:'movie',tmdb_id:id,item:{title:'Saved '+id},state:{rating:id+2}}));
 function fixture(overrides={}){
  const calls={generate:0,quota:0,authorization:0};
@@ -72,16 +74,16 @@ test('runtime AI kill switch stops generation and quota claims',async()=>{
 });
 
 test('movie chat uses only the conversation, shares AI quota, and verifies titles and offers',async()=>{
- const turns=[{request:'A gritty copy movie',suggested:['Heat']},{request:'Something from the 2000s',suggested:[]}];
+ const turns=[{request:'A gritty copy movie newer than 1990',suggested:['Heat']},{request:'Something from the 2000s',suggested:[]}];
  const candidate={type:'movie',title:'Inside Man',year:2006,reason:'A tense police investigation.'};
  const correct={id:17,title:'Inside Man',release_date:'2006-03-24',original_language:'en',poster_path:'/inside-man.jpg',vote_average:7.4};
  const f=fixture({
-  search:async(type,title)=>type==='movie'&&title==='Inside Man'?[{...correct,id:33,release_date:'2019-01-01'},correct]:[],
+  search:async(type,title)=>{assert.notEqual(title,'Boundary title');return type==='movie'&&title==='Inside Man'?[{...correct,id:33,release_date:'2019-01-01'},correct]:[];},
   catalog:async id=>{assert.equal(id,'movie:17');return {...correct,'watch/providers':{results:{US:{flatrate:[{provider_name:'Netflix'}],rent:[{provider_name:'Apple TV Store'}]}}}};},
   generate:async options=>{
    assert.deepEqual(JSON.parse(options.prompt),turns);
    assert.deepEqual(options.providerOptions.openai,{store:false,reasoningEffort:'none'});
-   return {output:{reply:'Try these.',picks:[candidate,candidate,{...candidate,title:'Made Up'}]}};
+   return {output:{reply:'Try these.',picks:[candidate,candidate,{...candidate,title:'Made Up'},{...candidate,title:'Boundary title',year:1990}]}};
   },
  });
  f.client.from=()=>{throw Error('Chat must not read the viewer’s library');};
@@ -100,4 +102,26 @@ test('movie chat rejects invalid requests, respects quota, and can ask a follow-
  assert.deepEqual((await f.run(body)).body,{reply:'Movie or series?',picks:[]});
  f.client.rpc=async()=>({data:false});
  assert.equal((await f.run(body)).code,429);
+});
+
+test('explicit chat release years carry through follow-ups and can be replaced or cleared',()=>{
+ const range=(...requests)=>chatReleaseYears(requests.map(request=>({request})));
+ assert.deepEqual(range('A gritty cop movie newer than 1990','More like those'),{minimum:1991,maximum:2100});
+ assert.deepEqual(range('A conspiracy thriller','Something from the 1990s'),{minimum:1990,maximum:1999});
+ assert.deepEqual(range('Something from the 1990s','Newer than 2000'),{minimum:2001,maximum:2100});
+ assert.deepEqual(range('After 1990 and before 2000'),{minimum:1991,maximum:1999});
+ assert.deepEqual(range('Something from the 1990s','Any decade'),{minimum:1888,maximum:2100});
+ assert.deepEqual(range('A modern movie set in the 1990s'),{minimum:1888,maximum:2100});
+});
+
+test('movie chat can return twelve catalog-matched recommendations',async()=>{
+ const rows=Array.from({length:12},(_,i)=>({id:i+1,title:'Movie '+(i+1),release_date:'2006-01-01',original_language:'en'}));
+ const f=fixture({
+  generate:async()=>({output:{reply:'Try these.',picks:rows.map(row=>({title:row.title,type:'movie',year:2006,reason:'A mystery thriller.'}))}}),
+  search:async(type,title)=>rows.filter(row=>row.title===title),
+  catalog:async key=>rows.find(row=>'movie:'+row.id===key),
+ });
+ const result=await f.run({mode:'chat',turns:[{request:'A thriller',suggested:rows.map(row=>row.title)}]});
+ assert.equal(result.code,200);
+ assert.equal(result.body.picks.length,12);
 });

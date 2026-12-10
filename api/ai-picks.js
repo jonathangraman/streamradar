@@ -1,6 +1,6 @@
 import {protectApi} from '../lib/api-guard.js';
 import {isEnglish} from '../core.js';
-import {chatRequestSchema,chatResponseSchema,movieChatSystem,resolveChatPicks} from '../lib/movie-chat.js';
+import {chatReleaseYears,chatRequestSchema,chatResponseSchema,movieChatSystem,resolveChatPicks} from '../lib/movie-chat.js';
 import {createClient} from '@supabase/supabase-js';
 import {generateText,Output} from 'ai';
 import {createOpenAIModel} from '../lib/openai-provider.js';
@@ -66,7 +66,9 @@ export function makeHandler({policy=aiPolicy,now=()=>new Date(),clientFor=token=
     const prompt=JSON.stringify(parsed.data.turns);
     const {output}=await generate({model:modelFor(policy.model),providerOptions:{openai:{store:false,reasoningEffort:'none'}},maxOutputTokens:AI_OUTPUT_MAX_TOKENS,maxRetries:0,abortSignal:AbortSignal.timeout(25000),output:Output.object({schema:chatResponseSchema}),system:movieChatSystem,prompt});
     const answer=chatResponseSchema.parse(output);
-    const picks=await resolveChatPicks(answer.picks,{search,catalog,now:now()});
+    const {minimum,maximum}=chatReleaseYears(parsed.data.turns);
+    const eligible=answer.picks.filter(pick=>pick.year>=minimum&&pick.year<=maximum);
+    const picks=await resolveChatPicks(eligible,{search,catalog,now:now()});
     const reply=picks.length?'Here are a few matches.':answer.picks.length?'I couldn’t verify those titles in the catalog. Try a broader request.':answer.reply;
     return res.status(200).json({reply,picks});
    }
