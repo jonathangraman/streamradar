@@ -455,7 +455,7 @@ function captureView(){
  if(route.view==='sports'&&document.querySelector('[data-sport-league]')){
   const get=selector=>$('sports-list').querySelector(selector);
   state.sports={league:get('[data-sport-league]').value,service:get('[data-sport-provider]').value,
-   localOnly:get('[data-local-only]').checked,favoritesOnly:get('[data-favorites]').getAttribute('aria-pressed')==='true'};
+   localOnly:get('[data-local-only]').checked,showAll:get('[data-show-all-games]')?.getAttribute('aria-pressed')==='true',favoritesOnly:get('[data-favorites]').getAttribute('aria-pressed')==='true'};
  }
  return state;
 }
