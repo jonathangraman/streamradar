@@ -1,4 +1,5 @@
-export default async function handler(req,res){
+import {protectApi} from '../lib/api-guard.js';
+async function handler(req,res){
  if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
  // Public market lookup; no authentication bypass.
  const zip=req.query.zip;
@@ -12,3 +13,5 @@ export default async function handler(req,res){
  return res.status(200).json({zip,teams:data.results.map(({teamId,abbr,city,name})=>({teamId,abbr,city,name}))});
  }catch{return res.status(502).json({error:'NBA market lookup unavailable'});}
 }
+
+export default protectApi('nba-blackouts',handler);
