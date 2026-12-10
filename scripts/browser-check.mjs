@@ -18,6 +18,7 @@ show.credits={cast:[{id:77,name:'Test Actor',character:'Detective'}]};
 const tonightShow={...show,id:44,title:'Tonight Test Series',name:'Tonight Test Series',last_episode_to_air:{season_number:2,episode_number:1,air_date:day(0),name:'Today episode'},next_episode_to_air:{season_number:2,episode_number:2,air_date:day(7),name:'Next week'}};
 const batchShow={...show,id:43,name:'Full Season Series',title:'Full Season Series',seasons:[show.seasons[0],{...show.seasons[1],episode_count:8}]};
 const newShow={...show,id:46,name:'First Season Series',title:'First Season Series',first_air_date:day(7),seasons:[{season_number:1,air_date:day(7),episode_count:2}],last_episode_to_air:null,next_episode_to_air:{season_number:1,episode_number:1,air_date:day(7),name:'Pilot'}};
+const pageTwoShow={...newShow,id:47,name:'Second Page Premiere',title:'Second Page Premiere'};
 const dates=id=>({results:[{iso_3166_1:'US',release_dates:[{type:3,release_date:'2025-01-01',note:''},{type:4,release_date:id===2?day(14):day(-10),note:'Paramount+'}]}]});
 const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{}),args:['--no-sandbox','--disable-gpu','--disable-dev-shm-usage']});
 const context=await browser.newContext({viewport:{width:412,height:915},serviceWorkers:'block'}),errors=[];
@@ -26,7 +27,7 @@ await context.route('**/api/tmdb?*',async route=>{
  const q=new URL(route.request().url()).searchParams,path=q.get('path');let data={results:[]};
  if(path.startsWith('/watch/providers/'))data={results:[{provider_id:2616,provider_name:'Paramount Plus Essential'},{provider_id:8,provider_name:'Netflix'}]};
  else if(path==='/discover/movie')data={page:1,total_pages:1,results:q.get('release_date.gte')===day(0)?[upcoming]:[movie]};
- else if(path==='/discover/tv')data={page:1,total_pages:1,results:q.get('air_date.gte')===day(0)&&q.get('air_date.lte')===day(0)?[tonightShow]:q.has('first_air_date.gte')?[newShow]:[show,batchShow]};
+ else if(path==='/discover/tv')data={page:Number(q.get('page')||1),total_pages:q.has('first_air_date.gte')?2:1,results:q.get('air_date.gte')===day(0)&&q.get('air_date.lte')===day(0)?[tonightShow]:q.has('first_air_date.gte')?(q.get('page')==='2'?[pageTwoShow]:[newShow]):[show,batchShow]};
  else if(path.startsWith('/trending/tv/'))data={page:1,total_pages:1,results:[show,tonightShow,{...show,id:45,name:'Unavailable Trend',title:'Unavailable Trend'}]};
  else if(path.startsWith('/trending/movie/'))data={page:1,total_pages:1,results:[movie]};
  else if(path==='/search/movie')data={results:[movie]};
@@ -44,7 +45,7 @@ await context.route('**/api/tmdb?*',async route=>{
  else if(path.startsWith('/movie/')){const id=Number(path.split('/')[2]);data={...(id===1246049?movie:id===2?upcoming:{id,type:'movie',title:'Other movie',original_language:'en',release_date:'2020-01-01'}),release_dates:dates(id)};}
  else if(path.startsWith('/tv/')){
   const id=Number(path.split('/')[2]);
-  data=id===46?newShow:id===44?tonightShow:id===45?{...show,id:45,name:'Unavailable Trend',title:'Unavailable Trend'}:id===42||id===43?{...(id===43?batchShow:show),external_ids:{imdb_id:'tt0944947'}}:{id,name:'Other series',original_language:'en',networks:[]};
+  data=id===47?pageTwoShow:id===46?newShow:id===44?tonightShow:id===45?{...show,id:45,name:'Unavailable Trend',title:'Unavailable Trend'}:id===42||id===43?{...(id===43?batchShow:show),external_ids:{imdb_id:'tt0944947'}}:{id,name:'Other series',original_language:'en',networks:[]};
  }
  await route.fulfill({json:data});
 });
@@ -118,8 +119,9 @@ assert.match(await batchEntry.innerText(),/Season 2 · All 8 episodes/);
 assert.match(await page.locator('.calendar-entry').filter({hasText:'S2 E1 · New season'}).innerText(),/Review Series/);
 await page.locator('#calendar-type').selectOption('new-series');
 const newEntries=page.locator('#calendar-list .calendar-entry');
-assert.equal(await newEntries.count(),1);
-assert.match(await newEntries.first().innerText(),/First Season Series/);
+assert.equal(await newEntries.count(),2);
+assert.match(await newEntries.allTextContents().then(x=>x.join(' ')),/First Season Series/);
+assert.match(await newEntries.allTextContents().then(x=>x.join(' ')),/Second Page Premiere/);
 const premieresDownload=page.waitForEvent('download');
 await page.getByRole('button',{name:'Export month',exact:true}).click();
 const premieresICS=await readFile(await (await premieresDownload).path(),'utf8');
@@ -629,6 +631,10 @@ await chatCard.locator('button[data-action="detail"]').click();
 await chatPage.getByRole('button',{name:'Find similar titles',exact:true}).click();
 await chatPage.locator('.similar-context').getByText('Upcoming Test Film',{exact:true}).waitFor();
 assert.equal(await chatPage.getByRole('heading',{name:'Ask what to watch'}).isVisible(),false);
+await chatPage.goBack();await chatPage.waitForURL('**/#detail/movie:2');
+await chatPage.goBack();await chatPage.waitForURL('**/#foryou');
+await chatCard.locator('.card-title').getByText('Upcoming Test Film',{exact:true}).waitFor();
+assert.equal(await chatPage.locator('.similar-context').count(),0);
 await chatPage.close();
 console.log('PASS: signed-in movie chat, full title cards, cooldown retry, follow-up context, mobile layout and Back navigation.');
 

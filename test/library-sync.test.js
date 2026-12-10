@@ -86,3 +86,18 @@ test('half-star ratings survive guest migration, queued sync, reload and backup 
  assert(recommendationSeeds(library)[0].seedWeight>recommendationSeeds(library)[1].seedWeight);
  assert(tasteProfile(library)['movie:18']>4);
 });
+
+test('Sync now restores a damaged offline cache without losing queued edits',async()=>{
+ const client=fakeClient(),disk=storage(),make=()=>new CloudLibrary({client,storage:disk,onChange:()=>{},onStatus:()=>{}});
+ const original=make();
+ await original.select({id:'a'});
+ client.setOffline(true);
+ original.save(updateLibrary(original.library,'watch',film(1)));await original.sync();
+ disk.setItem('sr_account_v1_a','{damaged');
+ const reopened=make();await reopened.select({id:'a'});
+ assert.equal(reopened.ready,false);
+ client.db.set('a:movie:2',{user_id:'a',media_type:'movie',tmdb_id:2,item:film(2),state:{watchlisted:true}});
+ client.setOffline(false);await reopened.sync();
+ assert.equal(reopened.ready,true);
+ assert.deepEqual(reopened.library.watchlist.map(item=>item.id).sort(),[1,2]);
+});

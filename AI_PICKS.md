@@ -29,8 +29,17 @@ PostgreSQL limits retain a 30-second cooldown and 200 attempts for the entire
 application per UTC month. The owner removed the per-person daily cap through
 20261020195920_remove_ai_daily_limit.sql; usage counts remain informational. Failed generation
 attempts also count. Only quota counters are stored, in the unexposed
-`streamradar_ai` schema with RLS and no direct user table grants. The public RPC
-is an invoker wrapper around a private function that checks `auth.uid()`.
+`streamradar_ai` schema with RLS and no direct user table grants. For a rolling deployment:
+
+1. Apply `20261210175630_server_only_ai_quota.sql` to add the service-role-only reservation.
+2. Confirm `SUPABASE_AI_SECRET_KEY` is configured for the Auth project, or confirm that
+   the existing Sports server credential uses that same project. Deploy the app and
+   verify a signed-in AI request succeeds.
+3. Apply `20261210180342_retire_browser_ai_quota.sql` to revoke the old browser-callable
+   reservation, then verify anonymous and signed-in roles lack execute privileges.
+
+The endpoint verifies the viewer before making a reservation. It supplies a retry
+time only for the per-viewer cooldown.
 
 ## Verification
 

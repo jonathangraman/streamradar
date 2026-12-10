@@ -4,6 +4,8 @@ export const keyOf = (item) => `${item.type || item.media_type}:${item.id}`;
 export const isEnglish = item => item?.original_language === 'en' || ((item?.type || item?.media_type) === 'movie' && Number(item.id) === 1246049);
 export function parseRoute(hash){
   const match=/^#detail\/(movie|tv):(\d+)$/.exec(hash);if(match&&Number(match[2])>0)return {view:'detail',key:match[1]+':'+match[2]};
+  const similar=/^#foryou\/similar\/((?:movie|tv):[1-9]\d{0,9})$/.exec(hash);
+  if(similar)return {view:'foryou',similarKey:similar[1]};
   const actor=/^#actor\/(\d+)$/.exec(hash);if(actor&&Number(actor[1])>0)return {view:'actor',id:Number(actor[1])};
   const view=hash.replace(/^#/,'');return {view:['home','browse','watchlist','foryou','calendar','about','sports'].includes(view)?view:'home'};
 }

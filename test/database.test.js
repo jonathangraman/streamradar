@@ -29,16 +29,20 @@ test('real PostgreSQL policies isolate two users and reject anonymous access and
   assert.deepEqual((await db.query('select state from public.library_entries')).rows[0].state,{watchlisted:false,rating:5,dismissed:true});
   // Real PostgreSQL quota checks: direct table writes are forbidden, cooldown
   // persists without a daily cap, and all users share the monthly safety cap.
-  assert.equal((await db.query('select public.claim_ai_pick() as allowed')).rows[0].allowed,true);
-  assert.equal((await db.query('select public.claim_ai_pick() as allowed')).rows[0].allowed,false);
+  const reserve=async id=>(await db.query('select public.reserve_streamradar_ai($1::uuid) as reservation',[id])).rows[0].reservation;
+  await assert.rejects(db.exec('select public.claim_ai_pick()'),/permission denied/);
+  await assert.rejects(reserve(a),/permission denied/);
   await assert.rejects(db.exec('select * from streamradar_ai.ai_pick_usage'),/permission denied/);
-  await asUser(b);assert.equal((await db.query('select public.claim_ai_pick() as allowed')).rows[0].allowed,true);
+  const asServer=()=>db.exec('reset role;set role service_role');
+  await asServer();assert.deepEqual(await reserve(a),{status:'allowed'});
+  const cooldown=await reserve(a);assert.equal(cooldown.status,'cooldown');assert(cooldown.retryAfter>0&&cooldown.retryAfter<=30);
+  assert.deepEqual(await reserve(b),{status:'allowed'});
   await db.exec("reset role;update streamradar_ai.ai_pick_usage set calls=5,last_call=now()-interval '1 minute'");
-  await asUser(a);assert.equal((await db.query('select public.claim_ai_pick() as allowed')).rows[0].allowed,true);
+  await asServer();assert.deepEqual(await reserve(a),{status:'allowed'});
   await db.exec("reset role;update streamradar_ai.ai_pick_usage set day=current_date-1,last_call=now()-interval '1 minute'");
-  await asUser(a);assert.equal((await db.query('select public.claim_ai_pick() as allowed')).rows[0].allowed,true);
+  await asServer();assert.deepEqual(await reserve(a),{status:'allowed'});
   await db.exec("reset role;update streamradar_ai.ai_pick_usage set calls=0,last_call=now()-interval '1 minute';update streamradar_ai.ai_pick_month set calls=200");
-  await asUser(b);assert.equal((await db.query('select public.claim_ai_pick() as allowed')).rows[0].allowed,false);
+  await asServer();assert.deepEqual(await reserve(b),{status:'monthly_limit'});
   await asUser(a);
   await assert.rejects(db.query('select public.sync_library_entries($1::jsonb)',[JSON.stringify([{...patch[0],expected_user:a,state:{rating:9}}])]),/valid_state/);
   for(const rating of [0.5,1,1.5,2,2.5,3,3.5,4,4.5,5]){
@@ -64,6 +68,7 @@ test('real PostgreSQL policies isolate two users and reject anonymous access and
   await db.exec('reset role;set role anon');
   await assert.rejects(db.exec('select personalization from public.account_preferences'),/permission denied/);
   await assert.rejects(db.exec('select * from public.library_entries'),/permission denied/);
+  await assert.rejects(reserve(a),/permission denied/);
   await assert.rejects(db.exec('select public.claim_ai_pick()'),/permission denied/);
   await assert.rejects(db.query('select public.sync_library_entries($1::jsonb)',[JSON.stringify(patch.map(x=>({...x,expected_user:a})))]),/permission denied/);
  }finally{await db.close();}

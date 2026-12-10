@@ -16,10 +16,12 @@ test('sports counts unique games, no games is not a failure, and partial feed fa
  assert.match(rows.find(r=>r.name==='NHL schedule').detail,/1 upcoming games; 1 missing/);
  assert.equal(rows.find(r=>r.name==='MLB schedule').status,'pass');
  assert.equal(assessSports({...data,partial:true},now)[0].status,'fail');
+ assert.equal(assessSports({...data,partial:true,schedulePartial:false},now)[0].status,'warn');
 });
 test('NFL expiry fails only when a regional game is in the monitoring window',()=>{
  const sports={events:[{league:'NFL',provider:'fox',start:'2026-12-13T18:00:00Z'}]};
  assert.equal(assessNflCoverage({status:'expired'},sports,now).status,'fail');
+ assert.equal(assessNflCoverage({status:'available',preview:true,expiresAt:'2026-12-14T05:00:00Z'},sports,now).status,'fail');
  assert.equal(assessNflCoverage({status:'expired'},{events:[]},now).status,'warn');
  assert.equal(assessNflCoverage({status:'available',expiresAt:'2026-12-14T05:00:00Z',assignments:[{}]},sports,now).status,'pass');
 });

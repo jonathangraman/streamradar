@@ -13,7 +13,9 @@ test('Dallas preview joins exact game IDs and distinguishes neighboring markets'
 });
 test('local green and expected Sunday Ticket classifications, with national unaffected',()=>{
  const c=lookupCoverage('75025',undefined,now);
- const rows=applyNflCoverage([event('401873113','paramount'),event('401873119','fox'),event('401873120','fox'),event('401873110','paramount'),event('401873116','fox'),event('401873109','prime','2026-12-11T01:15:00Z')],c,now);
+ const games=[event('401873113','paramount'),event('401873119','fox'),event('401873120','fox'),event('401873110','paramount'),event('401873116','fox'),event('401873109','prime','2026-12-11T01:15:00Z')];
+ assert.deepEqual(applyNflCoverage(games,c,now),games);
+ const rows=applyNflCoverage(games,{...c,preview:false},now);
  assert.equal(rows.filter(e=>e.nflLocal).length,3);
  assert.equal(rows.filter(e=>e.provider==='sundayticket'&&e.expected).length,2);
  assert.equal(rows.find(e=>e.id==='401873109').provider,'prime');
