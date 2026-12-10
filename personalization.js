@@ -14,7 +14,9 @@ export function normalizePersonal(value={}){
  const favorites=Array.isArray(value?.favorites)?[...new Set(value.favorites.filter(x=>validTeams.has(x)))]:[];
  return {services,favorites,only:value?.only===true&&services.length>0};
 }
-export function readPersonal(storage=localStorage){try{return normalizePersonal(JSON.parse(storage.getItem(preferenceKey)||'{}'));}catch{return normalizePersonal();}}
+let activePersonal=null;
+export function setActivePersonal(value){activePersonal=value?normalizePersonal(value):null;}
+export function readPersonal(storage=localStorage){if(arguments.length===0&&activePersonal)return normalizePersonal(activePersonal);try{return normalizePersonal(JSON.parse(storage.getItem(preferenceKey)||'{}'));}catch{return normalizePersonal();}}
 export function savePersonal(value,storage=localStorage){const next=normalizePersonal(value);storage.setItem(preferenceKey,JSON.stringify(next));return next;}
 const nickname=name=>String(name).trim().toLowerCase().replace(/^.*\bwhite sox$/,'white sox').replace(/^.*\bred sox$/,'red sox').replace(/^.*\bblue jays$/,'blue jays').replace(/^.*\btrail blazers$/,'trail blazers').replace(/^.*\bmaple leafs$/,'maple leafs').replace(/^.*\bblue jackets$/,'blue jackets').replace(/^.*\bgolden knights$/,'golden knights');
 function teamEqual(a,b){a=nickname(a);b=nickname(b);return a===b||a.split(' ').pop()===b.split(' ').pop()&&!/sox$/.test(a+' '+b);}

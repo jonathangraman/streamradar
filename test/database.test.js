@@ -51,7 +51,18 @@ test('real PostgreSQL policies isolate two users and reject anonymous access and
   assert.deepEqual((await db.query('select state from public.library_entries where media_type=\'tv\' and tmdb_id=42')).rows[0].state,{tracking:true,ep_1_1:true,ep_1_2:true});
   await assert.rejects(db.query('select public.sync_library_entries($1::jsonb)',[JSON.stringify([{media_type:'tv',tmdb_id:42,expected_user:a,state:{ep_1_2:'yes'}}])]),/valid_state/);
   await assert.rejects(db.query('select public.sync_library_entries($1::jsonb)',[JSON.stringify([{media_type:'tv',tmdb_id:42,expected_user:a,state:{ep_0_2:true}}])]),/valid_state/);
+  // Preference snapshots remain owner-scoped, bounded, and inaccessible anonymously.
+  const personalSnapshot=JSON.stringify({personal:{services:['prime'],favorites:['NHL:Dallas Stars'],only:true},dashboard:['tonight','continue'],browse:{hideWatched:true}});
+  await asUser(a);
+  await db.query('insert into public.account_preferences(user_id,services,personalization) values ($1,$2::jsonb,$3::jsonb) on conflict(user_id) do update set personalization=excluded.personalization',[a,'["prime"]',personalSnapshot]);
+  assert.deepEqual((await db.query('select personalization from public.account_preferences where user_id=$1',[a])).rows[0].personalization,JSON.parse(personalSnapshot));
+  await assert.rejects(db.query('update public.account_preferences set personalization=$1::jsonb where user_id=$2',['[]',a]),/account_preferences_personalization_size/);
+  await asUser(b);
+  assert.equal((await db.query('select personalization from public.account_preferences where user_id=$1',[a])).rows.length,0);
+  assert.equal((await db.query('update public.account_preferences set personalization=$1::jsonb where user_id=$2 returning *',['{}',a])).rows.length,0);
+  await assert.rejects(db.query('insert into public.account_preferences(user_id,personalization) values ($1,$2::jsonb)',[a,'{}']),/row.level security|duplicate key/i);
   await db.exec('reset role;set role anon');
+  await assert.rejects(db.exec('select personalization from public.account_preferences'),/permission denied/);
   await assert.rejects(db.exec('select * from public.library_entries'),/permission denied/);
   await assert.rejects(db.exec('select public.claim_ai_pick()'),/permission denied/);
   await assert.rejects(db.query('select public.sync_library_entries($1::jsonb)',[JSON.stringify(patch.map(x=>({...x,expected_user:a})))]),/permission denied/);
