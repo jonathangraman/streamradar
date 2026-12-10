@@ -54,12 +54,14 @@
           <input id="movie-chat-request" name="request" maxlength="360" autocomplete="off" required placeholder="A gritty cop movie or a conspiracy thriller">
           <button id="movie-chat-send" type="submit" class="gen-btn">Send</button>
         </form>
+        <p id="movie-chat-privacy" class="data-note" hidden>OpenAI receives your request, recent chat messages, and previously suggested titles.</p>
         <p id="movie-chat-status" class="movie-chat-status" role="status"></p>
       </section>
       <section id="movie-chat-results" aria-labelledby="movie-chat-results-title" hidden>
         <h2 id="movie-chat-results-title">Chat picks</h2>
         <div id="movie-chat-cards"></div>
         <button id="movie-chat-more" class="text-button" type="button" aria-controls="movie-chat-cards" hidden>Show more</button>
+        <button id="movie-chat-next" class="text-button" type="button" hidden>Find more matches</button>
       </section>
       <div id="fy-picks"></div>
     </div>

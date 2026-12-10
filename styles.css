@@ -626,8 +626,9 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid #9c
 .movie-chat p{line-height:1.45}
 .movie-chat-status:empty{display:none}
 #movie-chat-results-title{font-size:17px;margin:0 0 10px}
-#movie-chat-more{display:block;min-height:44px;margin:0 0 20px}
-#movie-chat-more[hidden]{display:none}
+#movie-chat-more,#movie-chat-next{display:block;min-height:44px;margin:0 0 20px}
+#movie-chat-more[hidden],#movie-chat-next[hidden]{display:none}
+#movie-chat-privacy{margin:0}
 #movie-chat-results .rec-card>.data-note{margin:0 0 10px}
 #movie-chat-results .rec-card>.data-note,#movie-chat-results .rec-why{overflow-wrap:anywhere}
 

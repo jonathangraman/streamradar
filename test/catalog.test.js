@@ -8,7 +8,7 @@ const load=source.slice(source.indexOf('async function loadCatalog('),source.ind
 const limit=source.slice(source.indexOf('async function mapLimit('),source.indexOf('\n',source.indexOf('async function mapLimit(')));
 function harness(options={}){
  const nodes=new Map(),calls=[];const $=id=>{if(!nodes.has(id))nodes.set(id,{});return nodes.get(id);};
- const context=vm.createContext({...core,AbortController,DOMException,catalogController:null,homeLoaded:false,URLSearchParams,Promise,Map,Set,Number,Error,$,type:'tv',service:'prime',region:'US',kind:'tv',genre:'all',when:'now',network:'all',scope:'originals',reality:'exclude',page:1,totalPages:1,results:[],loading:false,searchController:null,sequence:core.createSequence(),...options,
+ const context=vm.createContext({...core,AbortController,DOMException,catalogController:null,deferredBrowse:null,homeLoaded:false,URLSearchParams,Promise,Map,Set,Number,Error,$,type:'tv',service:'prime',region:'US',kind:'tv',genre:'all',when:'now',network:'all',scope:'originals',reality:'exclude',page:1,totalPages:1,results:[],loading:false,searchController:null,sequence:core.createSequence(),...options,
   activeVerifiedOffers:()=>[],scheduledVerifiedReleases:()=>[],visibleTitles:x=>x.filter(item=>!options.seen?.has(core.keyOf(item))),card:x=>x.title,errorHTML:x=>'ERROR: '+x,enrichLabels:()=>{},
   api:async path=>{
    calls.push(path);
@@ -106,4 +106,25 @@ test('theaters ranks regular releases before limited releases and supports newes
  }});
  nodes.set('theater-release',{value:'all'});nodes.set('theater-order',{value:'newest'});
  await context.loadCatalog();assert.deepEqual(Array.from(context.results,x=>x.id),[1,3,2]);
+});
+
+test('mixed Browse verifies a smaller first batch and load more consumes the deferred candidates',async()=>{
+ const date=core.today(),gen=(type,id)=>type==='movie'
+  ?{id,title:'Movie '+id,release_date:date,original_language:'en',genre_ids:[18],release_dates:{results:[{iso_3166_1:'US',release_dates:[{type:4,note:'Prime Video',release_date:date}]}]}}
+  :{id,name:'Series '+id,first_air_date:date,original_language:'en',genre_ids:[18],networks:[{id:1024}]};
+ const {context,calls,nodes}=harness({kind:'all',api:async path=>{
+  if(path.startsWith('/watch/providers/'))return {results:[{provider_id:9,provider_name:'Amazon Prime Video'}]};
+  const [raw]=path.split('?'),segments=raw.split('/');
+  if(path.startsWith('/discover/'))return {total_pages:1,results:Array.from({length:25},(_,i)=>gen(segments[2],i+1))};
+  return gen(segments[1],Number(segments[2]));
+ }});
+ await context.loadCatalog();
+ assert.equal(context.results.length,36);
+ assert.equal(calls.filter(path=>/^\/(movie|tv)\/\d/.test(path)).length,36);
+ assert.equal(nodes.get('load-more').hidden,false);
+ const discoveryCount=calls.filter(path=>path.startsWith('/discover/')).length;
+ await context.loadCatalog(true);
+ assert.equal(context.results.length,50);
+ assert.equal(calls.filter(path=>path.startsWith('/discover/')).length,discoveryCount);
+ assert.equal(nodes.get('load-more').hidden,true);
 });

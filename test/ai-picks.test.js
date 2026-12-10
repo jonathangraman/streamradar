@@ -8,7 +8,7 @@ const history=[1,2,3].map(id=>({media_type:'movie',tmdb_id:id,item:{title:'Saved
 function fixture(overrides={}){
  const calls={generate:0,quota:0,authorization:0};
  const client={auth:{getUser:async()=>({data:{user:{id:'viewer-A'}}})},from:()=>({select:()=>({eq:(field,id)=>{assert.equal(field,'user_id');assert.equal(id,'viewer-A');return {order:()=>({limit:async()=>({data:history})})};}})}),rpc:async()=>{calls.quota++;return {data:true};}};
- const handler=makeHandler({policy:{enabled:true,model:'test/model'},now:()=>new Date('2026-10-20'),clientFor:()=>client,authorizeUsage:async()=>{calls.authorization++;return true;},catalog:async()=>({title:'Candidate',release_date:'2020-01-01',original_language:'en',genres:[],overview:'A mystery', 'watch/providers':{results:{US:{flatrate:[{provider_name:'Netflix'}]}}}}),generate:async options=>{calls.generate++;const prompt=JSON.parse(options.prompt);assert.equal(prompt.history.length,3);assert(!options.prompt.includes('viewer-A'));assert.equal(options.maxRetries,0);assert.equal(options.model.provider,'openai.responses');assert.deepEqual(options.providerOptions.openai,{store:false,reasoningEffort:'none'});return {output:{picks:[{key:'movie:4',reason:'Because you rated Saved 3 highly.'}]}};},...overrides});
+ const handler=makeHandler({claimQuota:async id=>{assert.equal(id,'viewer-A');const {data}=await client.rpc();return data===true?{status:'allowed'}:data===false?{status:'cooldown',retryAfter:12}:data;},policy:{enabled:true,model:'test/model'},now:()=>new Date('2026-10-20'),clientFor:()=>client,authorizeUsage:async()=>{calls.authorization++;return true;},catalog:async()=>({title:'Candidate',release_date:'2020-01-01',original_language:'en',genres:[],overview:'A mystery', 'watch/providers':{results:{US:{flatrate:[{provider_name:'Netflix'}]}}}}),generate:async options=>{calls.generate++;const prompt=JSON.parse(options.prompt);assert.equal(prompt.history.length,3);assert(!options.prompt.includes('viewer-A'));assert.equal(options.maxRetries,0);assert.equal(options.model.provider,'openai.responses');assert.deepEqual(options.providerOptions.openai,{store:false,reasoningEffort:'none'});return {output:{picks:[{key:'movie:4',reason:'Because you rated Saved 3 highly.'}]}};},...overrides});
  const run=async (body={candidates:['movie:4']},authorization='Bearer valid')=>{
   const res={headers:{},setHeader(k,v){this.headers[k]=v;},status(n){this.code=n;return this;},json(body){this.body=body;return this;}};
   await handler({method:'POST',headers:{authorization},body},res);return res;
@@ -27,7 +27,8 @@ test('missing key, quota failure and unavailable provider fail safely',async()=>
  for(const authorizeUsage of [async()=>false,async()=>{throw Error('not configured');}]){
   const f=fixture({authorizeUsage});assert.equal((await f.run()).code,503);assert.equal(f.calls.generate,0);assert.equal(f.calls.quota,0);
  }
- const f=fixture();f.client.rpc=async()=>({data:false});assert.equal((await f.run()).code,429);assert.equal(f.calls.generate,0);
+ const f=fixture();f.client.rpc=async()=>({data:false});const cooldown=await f.run();assert.equal(cooldown.code,429);assert.equal(cooldown.headers['Retry-After'],'12');assert.equal(cooldown.body.code,'cooldown');assert.equal(f.calls.generate,0);
+ f.client.rpc=async()=>({data:{status:'monthly_limit'}});const cap=await f.run();assert.equal(cap.code,429);assert.equal(cap.body.code,'monthly_limit');assert.equal(cap.headers['Retry-After'],undefined);
  const failed=fixture({generate:async()=>{throw Error('private upstream credential error');}});const res=await failed.run();assert.equal(res.code,503);assert(!JSON.stringify(res.body).includes('credential'));
 });
 test('rejects client prompts, invalid IDs, oversized requests and insufficient history',async()=>{
@@ -124,4 +125,13 @@ test('movie chat can return twelve catalog-matched recommendations',async()=>{
  const result=await f.run({mode:'chat',turns:[{request:'A thriller',suggested:rows.map(row=>row.title)}]});
  assert.equal(result.code,200);
  assert.equal(result.body.picks.length,12);
+});
+
+test('chat recognizes shorthand and explicit release dates, without treating story dates as release dates',()=>{
+ const range=request=>chatReleaseYears([{request}]);
+ assert.deepEqual(range('A movie set after 2050'),{minimum:1888,maximum:2100});
+ assert.deepEqual(range('Show me more like those from the 90s'),{minimum:1990,maximum:1999});
+ assert.deepEqual(range('The movie is from 1995'),{minimum:1995,maximum:1995});
+ assert.deepEqual(range('Not released before 1990'),{minimum:1990,maximum:2100});
+ assert.deepEqual(range('Set after 2050, released before 2020'),{minimum:1888,maximum:2019});
 });

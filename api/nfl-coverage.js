@@ -32,7 +32,7 @@ export function lookupCoverage(zip,data=fixture,now=Date.now(),leadDays=7){
   complete[network]=market.complete?.[network]===true&&valid.length>0&&valid.length===entries.length;
   assignments.push(...valid);
  }
- return {status:assignments.length?'available':'unknown',dma,date,expiresAt:data.expiresAt,market:String(market.name||dma),preview:data===fixture,complete,assignments};
+ return {status:assignments.length?'available':'unknown',dma,date,expiresAt:data.expiresAt,market:String(market.name||dma),preview:data.preview===true,complete,assignments};
 }
 // An operator may supply dated, verified weekly records in advance. Only a
 // record for the nearest Sunday within its valid window is eligible.
@@ -55,11 +55,11 @@ async function handler(req,res){
  const weeks=(official?.coverageWeeks||[]).map(week=>lookupCoverage(zip,week,now,14))
   .filter(week=>week.status==='available').sort((a,b)=>a.date.localeCompare(b.date))
   .map(week=>({...week,checkedAt:official.checkedAt,source:NFL_SOURCES.coverage.url}));
- const data=process.env.NFL_COVERAGE_JSON?JSON.parse(process.env.NFL_COVERAGE_JSON):fixture;
- const manual=lookupCoverageWeeks(zip,data,now);
- if(manual.status==='available'&&!weeks.some(week=>week.date===manual.date))weeks.push(manual);
+ const data=process.env.NFL_COVERAGE_JSON?JSON.parse(process.env.NFL_COVERAGE_JSON):null;
+ const manual=data?lookupCoverageWeeks(zip,data,now):{status:'unknown'};
+ if(manual.status==='available'&&!manual.preview&&!weeks.some(week=>week.date===manual.date))weeks.push(manual);
  weeks.sort((a,b)=>a.date.localeCompare(b.date));
- const result=weeks.length?{...weeks[0],weeks}:manual;
+ const result=weeks.length?{...weeks[0],weeks}:manual.preview?{status:'unknown'}:manual;
  res.setHeader('Cache-Control','private, no-store');
  return res.status(result.status==='invalid'?400:200).json(result);
  }catch{return res.status(503).json({status:'unavailable'});}

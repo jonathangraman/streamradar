@@ -77,7 +77,19 @@ export class CloudLibrary {
  async select(user){
   this.epoch++;this.user=user;this.running=null;this.ready=false;this.pending={};this.library=emptyLibrary();
   if(!user)return;
-  try{const cached=JSON.parse(this.storage.getItem(this.key())||'null');if(cached){this.library=cached.library;if(Object.keys(cached.pending||{}).length){appendOperation(this.storage,this.scope(),cached.pending);this.persist();}}this.ready=true;this.reconcile(false);}catch{this.ready=false;this.onStatus('Could not read this account’s offline copy. Retry sync before editing.');return;}
+  try{
+   const cached=JSON.parse(this.storage.getItem(this.key())||'null');
+   if(cached){
+    if(Object.keys(cached.pending||{}).length)appendOperation(this.storage,this.scope(),cached.pending);
+    this.library=cached.library;
+    libraryRecords(this.library);
+    if(Object.keys(cached.pending||{}).length)this.persist();
+   }
+   this.ready=true;this.reconcile(false);
+  }catch{
+   this.ready=false;this.library=emptyLibrary();
+   this.onStatus('The offline copy needs to be recovered from your account.');
+  }
   this.onChange(this.library);await this.sync();
  }
  save(next){
@@ -87,9 +99,9 @@ export class CloudLibrary {
   this.onStatus(Object.keys(this.pending).length?'Saved on this device · syncing…':'Synced to your private account');void this.sync();return this.library;
  }
  sync(){
-  if(!this.user||!this.ready)return Promise.resolve();if(this.running)return this.running;
+  if(!this.user)return Promise.resolve();if(this.running)return this.running;
   const epoch=this.epoch,user=this.user.id;
-  const task=withSyncLock('sync:'+user,()=>this.runSync(epoch,user)).catch(()=>{if(this.epoch===epoch)this.onStatus('Saved on this device · cloud unavailable. Changes will retry when connected.');}).finally(()=>{if(this.epoch===epoch)this.running=null;});this.running=task;return task;
+  const task=withSyncLock('sync:'+user,()=>this.runSync(epoch,user)).catch(()=>{if(this.epoch===epoch)this.onStatus(this.ready?'Saved on this device · cloud unavailable. Changes will retry when connected.':'Could not restore the cloud library. Use Sync now when connected.');}).finally(()=>{if(this.epoch===epoch)this.running=null;});this.running=task;return task;
  }
  async runSync(epoch,user){
   if(this.epoch!==epoch)return;this.onStatus('Syncing your private library…');
@@ -100,7 +112,7 @@ export class CloudLibrary {
   if(this.epoch!==epoch)return;
   const allOps=readOperations(this.storage,this.scope()),sentIds=new Set(sentOps.map(x=>x.id)),remaining=allOps.filter(x=>!sentIds.has(x.id));
   const next=recordsToLibrary(rows,mergePatches(...remaining.map(x=>x.patches)),operationExtras(allOps,this.library));
-  this.persist(next);acknowledgeOperations(this.storage,sentOps);this.library=next;this.pending=mergePatches(...remaining.map(x=>x.patches));this.onChange(next);
+  this.persist(next);acknowledgeOperations(this.storage,sentOps);this.ready=true;this.library=next;this.pending=mergePatches(...remaining.map(x=>x.patches));this.onChange(next);
   if(remaining.length)return this.runSync(epoch,user);this.onStatus('Synced to your private account');
  }
 }

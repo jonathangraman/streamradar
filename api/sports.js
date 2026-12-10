@@ -154,6 +154,9 @@ export async function collectSportsSchedule(){
  }
  const events=[...new Map(rows.filter(e=>e.provider!=='unknown'||!rows.some(x=>x.id===e.id&&x.provider!=='unknown')).map(e=>[e.id+':'+e.provider+(['regional','other'].includes(e.provider)||['NBA','NHL','MLB'].includes(e.broadcastSource)?':'+(e.network||'')+':'+(e.teamId||e.broadcastTeam||''):''),e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
  for(const name of ['NFL','NBA'])leagueStatus[name].games=new Set(events.filter(e=>e.league===name).map(e=>e.id)).size;
+ const nbaConfirmed=new Set(events.filter(e=>e.league==='NBA'&&e.network&&!e.expected&&e.provider!=='unknown').map(e=>e.id));
+ leagueStatus.NBA.broadcastsMissing=leagueStatus.NBA.games-nbaConfirmed.size;
+ if(leagueStatus.NBA.status==='available'&&leagueStatus.NBA.broadcastsMissing)leagueStatus.NBA.status='partial';
  const mergedCrew={...weeklyCrew};
  for(const [id,record] of Object.entries(reconciled.records)){
   if(record.playByPlay&&record.analyst)mergedCrew[id]=record;
@@ -169,7 +172,7 @@ export async function collectSportsSchedule(){
  });
  return {payload:{events:publicEvents,source:'ESPN / NBA / NHL / MLB',leagueStatus,nbaOfficialStatus,
   nbaSnapshotUsed:officialRows.some(e=>e.broadcastSource==='NBA snapshot'),personalUse:true,
-  fetchedAt:new Date().toISOString(),partial:failed>0},diagnostics:{
+  fetchedAt:new Date().toISOString(),schedulePartial:failed>0,partial:failed>0||leagueStatus.NBA.status==='partial'},diagnostics:{
   providers:health,verifiedGames:Object.keys(reconciled.records).length,conflicts:reconciled.conflicts
  }};
 }

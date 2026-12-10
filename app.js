@@ -25,6 +25,8 @@ let scope=preferences.catalogScope==='catalog'?'catalog':'originals',reality='ex
 let pickMedia=['all','movie','tv'].includes(preferences.media)?preferences.media:'all',pickGenre=pickGenres.some(g=>g.id===preferences.genre)?preferences.genre:'all';
 const pickYears=Array.from({length:new Date().getFullYear()-1899},(_,i)=>String(new Date().getFullYear()-i));
 let pickYear=pickYears.includes(String(preferences.year))?String(preferences.year):'all',similarSeed=null;
+const similarResults=new Map();
+let personalPickState=null;
 let pickServices=Array.isArray(preferences.services)?preferences.services.filter(id=>serviceDefinitions.some(s=>s.id===id&&!['all','theaters'].includes(id))):[];
 if(personal.only&&catalogPersonal().length)pickServices=catalogPersonal();
 function currentPreferences(){return normalizePreferences({personal,dashboard:dashboardSections,browse:{hideWatched,hideKids,catalogScope:scope,reality,media:pickMedia,genre:pickGenre,year:pickYear,services:pickServices}});}
@@ -129,52 +131,69 @@ function finaleLabel(item){
 function posterTags(item){const finale=releaseMilestone(item)||finaleLabel(item);return (finale?`<span class="content-tag tag-season" title="Aired ${esc(formatDate(finale.date))}">${finale.text}</span>`:'')+tags(item,'poster')+(when==='soon'&&item.upcomingSeason>1?`<span class="content-tag tag-season">SEASON ${Number(item.upcomingSeason)} SOON</span>`:'');}
 function trailerLink(item){return '/api/trailer?'+new URLSearchParams({type:item.type,id:String(item.id),title:item.title.slice(0,200),year:/^\d{4}/.test(item.date||'')?item.date.slice(0,4):''});}
 function card(raw){const item=remember(raw);if(!item)return '';return `<button class="card" data-action="detail" data-key="${keyOf(item)}"><div class="card-img">${poster(item)}<div class="poster-tags">${posterTags(item)}</div>${library.watchlist.some(w=>keyOf(w)===keyOf(item))?'<span class="badge-wl" aria-label="Saved">▣</span>':''}${item.vote_average>0?`<span class="card-rating">★ ${Number(item.vote_average).toFixed(1)}</span>`:''}</div><div class="card-body"><div class="card-tags">${tags(item,'body')}</div><div class="card-title">${esc(item.title)}</div><div class="card-date">${item.type==='tv'?'Series · ':'Movie · '}${route.view==='browse'&&when==='soon'&&item.upcomingDate?'Expected':item.streamingDate?'Streaming since':item.theaterDate?'US theatrical':route.view==='browse'&&service==='theaters'?'Original release':item.date>today()?'Expected':item.type==='tv'&&activityDate(item)!==item.date?'Latest airing':item.type==='tv'?'First aired':'Released'} ${esc(formatDate((route.view==='browse'&&when==='soon'&&item.upcomingDate)||item.streamingDate||item.theaterDate||(item.type==='tv'&&item.date<=today()?activityDate(item):item.date)))}</div></div></button>`;}
+let deferredBrowse=null;
 async function loadCatalog(more=false){
   if(when.startsWith('season-'))return loadSeasonal(more);
   if(when==='trend-day'||when==='trend-week')return loadTrending(more);
-  const request=sequence.next(),wanted={type,service,region,kind,genre,when,network,scope,reality,personalServices:service==='mine'?catalogPersonal():[],theaterFilter:service==='theaters'?$('theater-release').value||'popular':'all',theaterOrder:service==='theaters'?$('theater-order').value||'popular':'popular',page:more?page+1:1};loading=true;const serviceScope=wanted.service==='mine'?wanted.personalServices:wanted.service;
+  const request=sequence.next(),wanted={type,service,region,kind,genre,when,network,scope,reality,personalServices:service==='mine'?catalogPersonal():[],theaterFilter:service==='theaters'?$('theater-release').value||'popular':'all',theaterOrder:service==='theaters'?$('theater-order').value||'popular':'popular',page:more?(deferredBrowse?.page??page+1):1};loading=true;const serviceScope=wanted.service==='mine'?wanted.personalServices:wanted.service;
   catalogController?.abort();const controller=new AbortController();catalogController=controller;
   const catalogApi=path=>{if(!sequence.current(request)||controller.signal.aborted)throw new DOMException('Catalog changed','AbortError');return api(path,{signal:controller.signal});};
-  searchController?.abort();if(!more){page=1;results=[];$('grid').innerHTML='<div class="loading" role="status">Loading titles…</div>';}
+  searchController?.abort();if(!more){deferredBrowse=null;page=1;results=[];$('grid').innerHTML='<div class="loading" role="status">Loading titles…</div>';}
   $('load-more').hidden=true;$('count-lbl').textContent='Loading…';
   try{
     const types=wanted.service==='theaters'?['movie']:wanted.service==='max'&&wanted.network!=='all'?['tv']:wanted.kind==='movie'?['movie']:wanted.kind==='tv'||wanted.reality==='only'&&wanted.service!=='theaters'?['tv']:['movie','tv'];
     const originalMode=wanted.service!=='theaters'&&wanted.scope==='originals';
+    const deferDetails=originalMode&&wanted.when==='now'&&types.length>1;
     const added=new Map(),priorKeys=new Set(results.map(keyOf));let scannedPage=wanted.page,incomplete=false,lastTotalPages=1;
     for(let scan=0;scan<catalogScanLimit;scan++){
       if(!sequence.current(request))return;
       $('count-lbl').textContent=`Finding matching titles… ${added.size} found`;
-      const settled=await Promise.allSettled(types.map(async media=>{
-        const providerData=wanted.service==='theaters'?{results:[]}:await catalogApi(`/watch/providers/${media}?watch_region=US`);
-        const ids=providerIds(providerData.results||[],serviceScope);
-        if(wanted.service!=='theaters'&&!ids.length)throw new Error('This service is not currently listed in the US provider catalog.');
-        const params=catalogQuery({...wanted,type:media,ids});
-        if(wanted.service==='theaters'&&wanted.theaterOrder==='newest'&&wanted.when==='now')params.set('sort_by','primary_release_date.desc');
-        if(wanted.service==='theaters'&&wanted.theaterFilter==='limited')params.set('with_release_type','2');
-        const requests=[`/discover/${media}?${params}`];
-        if(wanted.service==='theaters'){
-          if(wanted.theaterFilter==='all'){const limited=new URLSearchParams(params);limited.set('with_release_type','2');requests.push('/discover/movie?'+limited);}
-        }else if(media==='movie'){
-          requests.push('/discover/movie?'+(wanted.when==='soon'?futureMovieQuery(wanted,today()):streamingArrivalQuery({...wanted,ids},today())));
-        }else if(media==='tv'&&wanted.when==='now'){
-          const recent=new URLSearchParams(params);recent.set('air_date.gte',shiftedDate(today(),-30));recent.set('air_date.lte',today());recent.set('sort_by','popularity.desc');requests.push('/discover/tv?'+recent);
-        }else if(media==='tv'&&wanted.when==='soon')requests.push('/discover/tv?'+upcomingSeasonQuery({...wanted,ids}));
-        const batches=await Promise.all(requests.map(catalogApi));
-        const data={...batches[0],results:batches.slice().reverse().flatMap(x=>x.results||[]),total_pages:Math.max(...batches.map(x=>x.total_pages||1))};
-        return {...data,results:(data.results||[]).map(x=>normalize(x,media)).filter(isEnglish)};
-      }));
-      if(!sequence.current(request))return;
-      const batches=settled.filter(x=>x.status==='fulfilled').map(x=>x.value);
-      incomplete ||= settled.some(x=>x.status==='rejected');
-      if(!batches.length){if(added.size)break;throw settled.find(x=>x.status==='rejected').reason;}
-      const data={total_pages:Math.max(...batches.map(d=>d.total_pages||1)),results:batches.flatMap(d=>d.results||[])};
-      lastTotalPages=Math.min(data.total_pages||1,500);
-      let incoming=[...new Map((data.results||[]).filter(Boolean).map(x=>[keyOf(x),x])).values()].filter(x=>!priorKeys.has(keyOf(x))&&!added.has(keyOf(x)));
-      incoming=incoming.filter(item=>matchesReality(item,wanted.service==='theaters'?'include':wanted.reality));
-      if(wanted.page===1&&wanted.service!=='theaters'){
-        const corrections=(wanted.when==='now'?activeVerifiedOffers():scheduledVerifiedReleases()).filter(x=>types.includes(x.type)&&(wanted.service==='all'||(wanted.service==='mine'?wanted.personalServices.includes(x.service):x.service===wanted.service))&&!incoming.some(i=>keyOf(i)===keyOf(x)));
-        for(const entry of corrections){const item=normalize(await catalogApi('/'+entry.type+'/'+entry.id+'?append_to_response=credits,keywords'),entry.type);if(item&&isEnglish(item)&&matchesBrowseGenre(item,wanted.genre)&&(wanted.kind!=='doc'||contentLabels(item).some(l=>l.kind==='doc'))&&(wanted.kind!=='standup'||contentLabels(item).some(l=>l.kind==='standup')))incoming.push({...item,...(wanted.when==='soon'?{upcomingDate:entry.start}:{})});}
+      let incoming;
+      if(deferredBrowse){
+        ({items:incoming,total:lastTotalPages}=deferredBrowse);
+        incomplete ||= deferredBrowse.incomplete;
+        deferredBrowse=null;
+      }else{
+        const settled=await Promise.allSettled(types.map(async media=>{
+          const providerData=wanted.service==='theaters'?{results:[]}:await catalogApi(`/watch/providers/${media}?watch_region=US`);
+          const ids=providerIds(providerData.results||[],serviceScope);
+          if(wanted.service!=='theaters'&&!ids.length)throw new Error('This service is not currently listed in the US provider catalog.');
+          const params=catalogQuery({...wanted,type:media,ids});
+          if(wanted.service==='theaters'&&wanted.theaterOrder==='newest'&&wanted.when==='now')params.set('sort_by','primary_release_date.desc');
+          if(wanted.service==='theaters'&&wanted.theaterFilter==='limited')params.set('with_release_type','2');
+          const requests=[`/discover/${media}?${params}`];
+          if(wanted.service==='theaters'){
+            if(wanted.theaterFilter==='all'){const limited=new URLSearchParams(params);limited.set('with_release_type','2');requests.push('/discover/movie?'+limited);}
+          }else if(media==='movie'){
+            requests.push('/discover/movie?'+(wanted.when==='soon'?futureMovieQuery(wanted,today()):streamingArrivalQuery({...wanted,ids},today())));
+          }else if(media==='tv'&&wanted.when==='now'){
+            const recent=new URLSearchParams(params);recent.set('air_date.gte',shiftedDate(today(),-30));recent.set('air_date.lte',today());recent.set('sort_by','popularity.desc');requests.push('/discover/tv?'+recent);
+          }else if(media==='tv'&&wanted.when==='soon')requests.push('/discover/tv?'+upcomingSeasonQuery({...wanted,ids}));
+          const batches=await Promise.all(requests.map(catalogApi));
+          const data={...batches[0],results:batches.slice().reverse().flatMap(x=>x.results||[]),total_pages:Math.max(...batches.map(x=>x.total_pages||1))};
+          return {...data,results:(data.results||[]).map(x=>normalize(x,media)).filter(isEnglish)};
+        }));
         if(!sequence.current(request))return;
+        const batches=settled.filter(x=>x.status==='fulfilled').map(x=>x.value);
+        incomplete ||= settled.some(x=>x.status==='rejected');
+        if(!batches.length){if(added.size)break;throw settled.find(x=>x.status==='rejected').reason;}
+        const data={total_pages:Math.max(...batches.map(d=>d.total_pages||1)),results:batches.flatMap(d=>d.results||[])};
+        lastTotalPages=Math.min(data.total_pages||1,500);
+        incoming=[...new Map((data.results||[]).filter(Boolean).map(x=>[keyOf(x),x])).values()].filter(x=>!priorKeys.has(keyOf(x))&&!added.has(keyOf(x)));
+        incoming=incoming.filter(item=>matchesReality(item,wanted.service==='theaters'?'include':wanted.reality));
+        if(wanted.page===1&&wanted.service!=='theaters'){
+          const corrections=(wanted.when==='now'?activeVerifiedOffers():scheduledVerifiedReleases()).filter(x=>types.includes(x.type)&&(wanted.service==='all'||(wanted.service==='mine'?wanted.personalServices.includes(x.service):x.service===wanted.service))&&!incoming.some(i=>keyOf(i)===keyOf(x)));
+          for(const entry of corrections){const item=normalize(await catalogApi('/'+entry.type+'/'+entry.id+'?append_to_response=credits,keywords'),entry.type);if(item&&isEnglish(item)&&matchesBrowseGenre(item,wanted.genre)&&(wanted.kind!=='doc'||contentLabels(item).some(l=>l.kind==='doc'))&&(wanted.kind!=='standup'||contentLabels(item).some(l=>l.kind==='standup')))incoming.push({...item,...(wanted.when==='soon'?{upcomingDate:entry.start}:{})});}
+          if(!sequence.current(request))return;
+        }
+        if(deferDetails){
+          const movies=incoming.filter(item=>item.type==='movie'),series=incoming.filter(item=>item.type==='tv');
+          incoming=Array.from({length:Math.max(movies.length,series.length)},(_,i)=>[movies[i],series[i]]).flat().filter(Boolean);
+        }
+      }
+      if(deferDetails&&incoming.length>catalogBatchTarget){
+        deferredBrowse={page:wanted.page,total:lastTotalPages,incomplete,items:incoming.slice(catalogBatchTarget)};
+        incoming=incoming.slice(0,catalogBatchTarget);
       }
       if(wanted.service==='theaters'){
         incoming=await mapLimit(incoming,4,async item=>{
@@ -231,6 +250,7 @@ async function loadCatalog(more=false){
         $('grid').innerHTML=wanted.service==='theaters'?renderTheaterGrid(preview):preview.map(card).join('');
         $('count-lbl').textContent=`${preview.length} titles · loading more…`;
       }
+      if(deferredBrowse){if(added.size||incomplete)break;continue;}
       if(added.size>=catalogBatchTarget||wanted.page>=lastTotalPages||incomplete)break;
       wanted.page++;
     }
@@ -241,7 +261,7 @@ async function loadCatalog(more=false){
     $('grid').innerHTML=(wanted.service==='theaters'?renderTheaterGrid(visibleTitles(results)):visibleTitles(results).map(card).join(''))||(wanted.service==='theaters'?'<div class="empty">No matching US releases. Try All releases or change the genre.</div>':'<div class="empty">No verified titles match these filters. Choose Reality & talk in Show, or Full catalog for licensed titles.</div>');
     $('count-lbl').textContent=`${visibleTitles(results).length} ${wanted.service==='theaters'?'US theatrical releases':'titles'}`;
     if(incomplete)$('count-lbl').textContent+=' · Some results unavailable';
-    $('load-more').hidden=page>=totalPages;
+    $('load-more').hidden=!deferredBrowse&&page>=totalPages;
     enrichLabels([...added.values()],request);
   }catch(e){if(sequence.current(request)){$('grid').innerHTML=errorHTML(e.message,'retry-catalog');$('count-lbl').textContent='Catalog unavailable';}}
   finally{if(sequence.current(request))loading=false;}
@@ -417,7 +437,7 @@ let navigationEntry=null;
 history.scrollRestoration='manual';
 
 function routeHash(next){
- return '#'+next.view+(next.key?'/'+next.key:next.id?'/'+next.id:'');
+ return '#'+next.view+(next.similarKey?'/similar/'+next.similarKey:next.key?'/'+next.key:next.id?'/'+next.id:'');
 }
 function newNavigationEntry(next,depth){
  return {...next,depth,navigationId:crypto.randomUUID()};
@@ -426,6 +446,7 @@ function captureView(){
  const state={scroll:document.querySelector(scrollSelectors[route.view])?.scrollTop||0};
  if(route.view==='browse')state.browse={service,kind,genre,when,network,scope,
   query:$('home-search-input').value,controlsHidden:$('browse-controls').hidden,theaterRelease:$('theater-release').value,theaterOrder:$('theater-order').value};
+ if(route.view==='foryou')state.foryou={media:pickMedia,genre:pickGenre,year:pickYear,services:[...pickServices]};
  if(route.view==='watchlist')state.watchlist={tab:wlTab,filters:{...watchFilters}};
  if(route.view==='calendar')state.calendar={mode:calendarMode,display:calendarDisplay,filters:{...calendarFilters}};
  if(route.view==='actor'&&$('actor-media'))state.actor={media:$('actor-media').value,sort:$('actor-sort').value,
@@ -455,6 +476,7 @@ function restoreFilters(state){
   if(b.theaterOrder)$('theater-order').value=b.theaterOrder;
   search.value=b.query;$('home-search-clear').hidden=!b.query;$('browse-controls').hidden=b.controlsHidden;
  }
+ if(state.foryou){({media:pickMedia,genre:pickGenre,year:pickYear,services:pickServices}=state.foryou);pickServices=[...pickServices];}
  if(state.watchlist){
   wlTab=state.watchlist.tab;watchFilters={...state.watchlist.filters};
   for(const [id,field] of Object.entries(watchControls))$(id).value=watchFilters[field];
@@ -520,7 +542,7 @@ function showRoute(next,push=true,destination=null){
  }else if(next.view==='detail')rendered=loadDetail(next.key,state.episodeSeason);
  else if(next.view==='actor')rendered=loadActor(next.id,state.actor);
  else if(next.view==='watchlist'){if(next.tab&&!state.watchlist)wlTab=next.tab;renderWatchlist();}
- else if(next.view==='foryou')renderForYou();
+ else if(next.view==='foryou')rendered=openForYou(next,state.foryou);
  else if(next.view==='calendar'){
   if(next.mode&&!state.calendar){calendarMode=next.mode;calendarDisplay='agenda';}
   renderCalendar();
@@ -877,12 +899,30 @@ async function loadStreamingCalendar(reset=true){
   const seriesTask=(async()=>{if(reset){
    const tracked=[...new Map([...library.watchlist,...library.seen,...Object.values(library.progress||{}).filter(p=>p.tracking).map(p=>p.item)].filter(x=>x.type==='tv').map(x=>[keyOf(x),x])).values()];
    let discovered=[];const todayQuery=upcomingSeasonQuery({service:'all',scope:'originals',kind:'tv',page:1});todayQuery.delete('first_air_date.lte');todayQuery.set('air_date.gte',today());todayQuery.set('air_date.lte',today());
-   const seriesDiscovery=await Promise.allSettled([
-    api('/discover/tv?'+upcomingSeasonQuery({service:'all',scope:'originals',kind:'tv',page:1})),
-    api('/discover/tv?'+todayQuery),
-    api('/discover/tv?'+catalogQuery({type:'tv',service:'all',scope:'originals',when:'soon',kind:'tv',page:1}))
-   ]);
-   for(const d of seriesDiscovery){if(d.status==='fulfilled')discovered.push(...(d.value.results||[]).map(x=>normalize(x,'tv')).filter(Boolean));else failed++;}
+   const seriesQueries=[
+    upcomingSeasonQuery({service:'all',scope:'originals',kind:'tv',page:1}),
+    todayQuery,
+    catalogQuery({type:'tv',service:'all',scope:'originals',when:'soon',kind:'tv',page:1})
+   ];
+   const loadSeriesPage=async query=>{
+    if(run!==calendarRun||epoch!==accountState.epoch)return null;
+    try{
+     const data=await api('/discover/tv?'+query);
+     discovered.push(...(data.results||[]).map(x=>normalize(x,'tv')).filter(Boolean));
+     return data;
+    }catch{failed++;return null;}
+   };
+   const firstPages=await Promise.all(seriesQueries.map(loadSeriesPage));
+   // Bound the scan and flag an incomplete calendar if the source exceeds it.
+   const remainingPages=firstPages.flatMap((data,index)=>{
+    const total=Number(data?.total_pages)||1,limit=Math.min(total,6);
+    if(total>limit)failed++;
+    return Array.from({length:limit-1},(_,offset)=>{
+     const query=new URLSearchParams(seriesQueries[index]);query.set('page',String(offset+2));return query;
+    });
+   });
+   await mapLimit(remainingPages,3,loadSeriesPage);
+   if(run!==calendarRun||epoch!==accountState.epoch)return;
    const series=[...new Map([...tracked,...discovered,...corrections.filter(x=>x.type==='tv')].map(x=>[keyOf(x),x])).values()];
    await mapLimit(series,3,async candidate=>{
     if(run!==calendarRun||epoch!==accountState.epoch)return;
@@ -985,9 +1025,10 @@ function resetMovieChat(){
 function renderMovieChat(scrollToLatest=false){
  if(chatEpoch!==accountState.epoch){chatEpoch=accountState.epoch;resetMovieChat();}
  const signedIn=Boolean(accountState.user),log=$('movie-chat-log');
- $('movie-chat').hidden=Boolean(similarSeed);
+ $('movie-chat').hidden=Boolean(route.view==='foryou'&&route.similarKey);
  $('movie-chat-sign-in').hidden=signedIn;
  $('movie-chat-form').hidden=!signedIn;
+ $('movie-chat-privacy').hidden=!signedIn;
  $('movie-chat-reset').hidden=!signedIn||!chatTurns.length;
  $('movie-chat-reset').disabled=Boolean(chatProgress);
  $('movie-chat-send').disabled=Boolean(chatProgress);
@@ -1004,6 +1045,8 @@ function renderMovieChat(scrollToLatest=false){
  $('movie-chat-results').hidden=!visible.length;
  $('movie-chat-cards').innerHTML=visible.map(pick=>recommendationCard(pick,pick.availability||'US streaming availability unconfirmed')).join('');
  $('movie-chat-more').hidden=visible.length>=picks.length;
+ $('movie-chat-next').hidden=!picks.length||visible.length<picks.length;
+ $('movie-chat-next').disabled=Boolean(chatProgress);
 }
 $('movie-chat-more').addEventListener('click',()=>{
  const latest=chatTurns.findLast(turn=>turn.reply);
@@ -1011,6 +1054,11 @@ $('movie-chat-more').addEventListener('click',()=>{
  latest.showAll=true;
  renderMovieChat();
  $('movie-chat-cards').querySelectorAll('button[data-action="detail"]')[chatCardsPageSize]?.focus();
+});
+$('movie-chat-next').addEventListener('click',()=>{
+ const input=$('movie-chat-request');
+ if(!input.value.trim())input.value='Find more titles like these.';
+ $('movie-chat-form').requestSubmit();
 });
 $('movie-chat-reset').addEventListener('click',()=>{resetMovieChat();renderMovieChat();$('movie-chat-request').focus();});
 $('movie-chat-form').addEventListener('submit',async event=>{
@@ -1042,9 +1090,11 @@ $('movie-chat-form').addEventListener('submit',async event=>{
    }
    const result=await response.json();
    if(epoch!==accountState.epoch)return;
-   if(response.status===429)throw new Error('The shared AI limit is still active. Your message is ready to send again.');
+   if(response.status===429&&result.code!=='monthly_limit')throw new Error('The shared AI limit is still active. Your message is ready to send again.');
    if(!response.ok)throw new Error(result.error||'Movie chat is unavailable right now.');
-   turn.reply=result.reply;turn.picks=result.picks;chatTurns=chatTurns.slice(-5);
+   turn.picks=result.picks;
+   turn.reply=result.picks?.length&&!visibleRecommendationCards(result.picks).length
+    ?'These matches are already marked as seen or not interested. Ask for more matches or try a different request.':result.reply;chatTurns=chatTurns.slice(-5);
    break;
   }
  }catch(error){
@@ -1064,15 +1114,29 @@ function recommendationCard(item,availability=''){
  const saved=library.watchlist.some(x=>keyOf(x)===keyOf(item));
  return `<article class="rec-card">${card(item)}${item.reason?`<p class="rec-why">${esc(item.reason)}</p>`:''}${availability?`<p class="data-note">${esc(availability)}</p>`:''}<div class="rec-actions"><button class="text-button" data-action="watch" data-key="${keyOf(item)}" aria-pressed="${saved}">${saved?'Remove from watchlist':'Add to watchlist'}</button><button class="text-button" data-action="dismiss" data-key="${keyOf(item)}">Not interested</button><button class="text-button" data-action="seen" data-key="${keyOf(item)}">Seen It</button></div>${ratingControl(item)}</article>`;
 }
+async function openForYou(next,restored){
+ const key=next.similarKey,wasSimilar=Boolean(similarSeed);
+ if(key&&!wasSimilar&&!restored)personalPickState={media:pickMedia,genre:pickGenre,year:pickYear,services:[...pickServices]};
+ if(!key&&wasSimilar&&!restored&&personalPickState)restoreFilters({foryou:personalPickState});
+ similarSeed=key?items.get(key)||null:null;
+ if(key&&!similarSeed){
+  const [type,id]=key.split(':');
+  try{const item=await api('/'+type+'/'+id);if(route!==next)return;similarSeed=remember(normalize(item,type));}
+  catch{if(route===next){renderForYou();toast('Could not load the title for similar picks.');}return;}
+ }
+ if(similarSeed&&!restored){pickMedia=similarSeed.type;pickGenre='all';pickYear='all';}
+ renderForYou();
+ if(similarSeed&&!similarResults.has(key))await recommend();
+}
 function renderForYou(){
   renderMovieChat();
-  $('fy-picks').innerHTML=`<div class="filter-row pick-filters"><label for="pick-media">Type<select id="pick-media"><option value="all">Movies & series</option><option value="movie">Movies</option><option value="tv">Series</option></select></label><label for="pick-genre">Genre<select id="pick-genre">${pickGenres.map(g=>`<option value="${g.id}">${g.label}</option>`).join('')}</select></label><label for="pick-year">Year<select id="pick-year"><option value="all">Any year</option>${pickYears.map(y=>`<option value="${y}">${y}</option>`).join('')}</select></label></div>${similarSeed?`<p class="similar-context">Similar to <strong>${esc(similarSeed.title)}</strong> <button class="text-button" data-action="clear-similar"${recommending?' disabled':''}>Back to personal picks</button></p>`:''}<details class="pick-service-panel"><summary>Services · ${pickServices.length?pickServices.length+' selected':'All'}</summary><fieldset class="pick-services"><legend class="sr-only">Services</legend>${serviceDefinitions.filter(s=>!['all','theaters'].includes(s.id)).map(s=>`<label><input type="checkbox" value="${s.id}" ${pickServices.includes(s.id)?'checked':''} ${recommending?'disabled':''}>${esc(s.label)}</label>`).join('')}</fieldset></details><div class="pick-actions"><button class="gen-btn" data-action="recommend"${recommending?' disabled':''}>${recommending?'Finding picks…':'Refresh picks'}</button> ${accountState.user?`<button class="gen-btn ai-picks-button" data-action="ai-recommend"${recommending?' disabled':''}>Get AI picks</button>`:'<button class="gen-btn ai-picks-button" data-account-open="Sign in for AI picks">Sign in for AI picks</button>'}</div>${accountState.user?'<details class="ai-picks-info"><summary>About AI picks</summary><p>AI picks share some saved titles and ratings with an AI provider. The AI provider does not receive your email.</p></details>':''}<p id="ai-picks-status" class="data-note" role="status">${esc(aiNotice)}</p>`+visibleRecommendationCards(library.recs).map(item=>recommendationCard(item)).join('');
-  $('pick-year').value=pickYear;$('pick-year').disabled=recommending;$('pick-year').addEventListener('change',e=>{pickYear=e.target.value;try{persistPreferences();}catch{toast('Could not save filter preferences.');}});
-  document.querySelectorAll('.pick-services input').forEach(el=>el.addEventListener('change',()=>{pickServices=[...document.querySelectorAll('.pick-services input:checked')].map(x=>x.value);try{persistPreferences();}catch{toast('Could not save filter preferences.');}}));
+  $('fy-picks').innerHTML=`<div class="filter-row pick-filters"><label for="pick-media">Type<select id="pick-media"><option value="all">Movies & series</option><option value="movie">Movies</option><option value="tv">Series</option></select></label><label for="pick-genre">Genre<select id="pick-genre">${pickGenres.map(g=>`<option value="${g.id}">${g.label}</option>`).join('')}</select></label><label for="pick-year">Year<select id="pick-year"><option value="all">Any year</option>${pickYears.map(y=>`<option value="${y}">${y}</option>`).join('')}</select></label></div>${similarSeed?`<p class="similar-context">Similar to <strong>${esc(similarSeed.title)}</strong> <button class="text-button" data-action="clear-similar"${recommending?' disabled':''}>Back to personal picks</button></p>`:''}<details class="pick-service-panel"><summary>Services · ${pickServices.length?pickServices.length+' selected':'All'}</summary><fieldset class="pick-services"><legend class="sr-only">Services</legend>${serviceDefinitions.filter(s=>!['all','theaters'].includes(s.id)).map(s=>`<label><input type="checkbox" value="${s.id}" ${pickServices.includes(s.id)?'checked':''} ${recommending?'disabled':''}>${esc(s.label)}</label>`).join('')}</fieldset></details><div class="pick-actions"><button class="gen-btn" data-action="recommend"${recommending?' disabled':''}>${recommending?'Finding picks…':'Refresh picks'}</button> ${accountState.user?`<button class="gen-btn ai-picks-button" data-action="ai-recommend"${recommending?' disabled':''}>Get AI picks</button>`:'<button class="gen-btn ai-picks-button" data-account-open="Sign in for AI picks">Sign in for AI picks</button>'}</div>${accountState.user?'<details class="ai-picks-info"><summary>About AI picks</summary><p>AI picks share some saved titles and ratings with an AI provider. The AI provider does not receive your email.</p></details>':''}<p id="ai-picks-status" class="data-note" role="status">${esc(aiNotice)}</p>`+visibleRecommendationCards(similarSeed?similarResults.get(keyOf(similarSeed))||[]:library.recs).map(item=>recommendationCard(item)).join('');
+  $('pick-year').value=pickYear;$('pick-year').disabled=recommending;$('pick-year').addEventListener('change',e=>{pickYear=e.target.value;if(!similarSeed){try{persistPreferences();}catch{toast('Could not save filter preferences.');}}});
+  document.querySelectorAll('.pick-services input').forEach(el=>el.addEventListener('change',()=>{pickServices=[...document.querySelectorAll('.pick-services input:checked')].map(x=>x.value);if(!similarSeed){try{persistPreferences();}catch{toast('Could not save filter preferences.');}}}));
   $('pick-media').value=pickMedia;$('pick-genre').value=pickGenre;
   $('pick-media').disabled=recommending||!!similarSeed;$('pick-genre').disabled=recommending;
-  $('pick-media').addEventListener('change',e=>{pickMedia=e.target.value;if(pickMedia==='tv'&&pickGenre==='indie'){pickGenre='all';$('pick-genre').value='all';}try{persistPreferences();}catch{toast('Could not save filter preferences.');}});
-  $('pick-genre').addEventListener('change',e=>{pickGenre=e.target.value;if(pickGenre==='indie'){pickMedia='movie';$('pick-media').value='movie';}try{persistPreferences();}catch{toast('Could not save filter preferences.');}});
+  $('pick-media').addEventListener('change',e=>{pickMedia=e.target.value;if(pickMedia==='tv'&&pickGenre==='indie'){pickGenre='all';$('pick-genre').value='all';}if(!similarSeed){try{persistPreferences();}catch{toast('Could not save filter preferences.');}}});
+  $('pick-genre').addEventListener('change',e=>{pickGenre=e.target.value;if(pickGenre==='indie'){pickMedia='movie';$('pick-media').value='movie';}if(!similarSeed){try{persistPreferences();}catch{toast('Could not save filter preferences.');}}});
 }
 let recommending=false,aiNotice='';
 async function recommend(useAI=false){
@@ -1080,7 +1144,7 @@ async function recommend(useAI=false){
   if(useAI&&!accountState.user){toast('Sign in to use AI picks.');return;}
   recommending=true;aiNotice=useAI?'Finding titles for AI to compare…':'';
   const chosenMedia=pickMedia,chosenGenre=pickGenre,chosenYear=pickYear,chosenServices=[...pickServices],selectedSeed=similarSeed,accountEpoch=accountState.epoch,sourceLibrary=structuredClone(library);
-  try{persistPreferences();}catch{toast('Preferences could not be saved; using them for these picks.');}renderForYou();
+  if(!selectedSeed){try{persistPreferences();}catch{toast('Preferences could not be saved; using them for these picks.');}}renderForYou();
   try{
     const seeds=selectedSeed?[selectedSeed]:recommendationSeeds(sourceLibrary,chosenMedia);
     const excluded=new Set([...library.watchlist,...library.seen,...seeds].map(keyOf).concat(library.dismissed||[]));
@@ -1106,7 +1170,7 @@ async function recommend(useAI=false){
       return (d.results||[]).map(x=>normalize(x,media)).filter(isEnglish).map(x=>({...x,...(keyword?{keywords:{keywords:[{id:keyword}]}}:{}),affinity:0,reason:'A US streaming discovery matching your filters'}));
     });
     if([...batches,...discoveries].length&&[...batches,...discoveries].every(x=>x._error))throw new Error('Picks are temporarily unavailable. Please retry.');
-    const prior=new Set(library.recs.map(keyOf));
+    const prior=new Set((selectedSeed?similarResults.get(keyOf(selectedSeed))||[]:library.recs).map(keyOf));
     let candidates=rankRecommendations([...related,...discoveries.filter(Array.isArray).flat()],seeds,prior,selectedSeed?{}:tasteProfile(sourceLibrary)).filter(x=>!excluded.has(keyOf(x))&&isEnglish(x)&&matchesPickYear(x,chosenYear)&&(chosenMedia==='all'||x.type===chosenMedia)&&x.date&&x.date<=today());
     const checked=await mapLimit(candidates.slice(0,70),4,async item=>{
       if(accountState.epoch!==accountEpoch)return null;
@@ -1147,7 +1211,11 @@ async function recommend(useAI=false){
     }
     if(accountState.epoch!==accountEpoch)return;
     picks=picks.filter(x=>!library.seen.some(s=>keyOf(s)===keyOf(x))&&!library.watchlist.some(s=>keyOf(s)===keyOf(x))&&!(library.dismissed||[]).includes(keyOf(x)));
-    save({...library,recs:picks,recommendationSeed:selectedSeed});picks.forEach(remember);if(!picks.length)toast('No unseen streaming matches. Try Any year, another genre, or more services.');
+    if(selectedSeed){
+     similarResults.set(keyOf(selectedSeed),picks);
+     if(similarResults.size>8)similarResults.delete(similarResults.keys().next().value);
+    }else save({...library,recs:picks,recommendationSeed:null});
+    picks.forEach(remember);if(!picks.length)toast('No unseen streaming matches. Try Any year, another genre, or more services.');
   }catch(e){toast(e.message);}finally{recommending=false;if(route.view==='foryou')renderForYou();}
 }
 function download(content,name,mime){const url=URL.createObjectURL(new Blob([content],{type:mime})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -1171,8 +1239,8 @@ document.addEventListener('click',async event=>{
     else if(a==='retry-detail')loadDetail(route.key);else if(a==='retry-actor')loadActor(route.id);
     else if(a==='retry-offers')loadOffers(detailItem,detailSequence.value());else if(a==='retry-scores')loadScores(detailItem,detailSequence.value());
     else if(a==='wl-tab'){wlTab=b.dataset.tab;renderWatchlist();}else if(a==='recommend')await recommend();else if(a==='ai-recommend')await recommend(true);
-    else if(a==='similar'){if(recommending)return;similarSeed=items.get(key);if(!similarSeed)return;pickMedia=similarSeed.type;pickGenre='all';pickYear='all';save({...library,recs:[],recommendationSeed:similarSeed});showRoute({view:'foryou'});await recommend();}
-    else if(a==='clear-similar'){if(recommending)return;similarSeed=null;save({...library,recs:[],recommendationSeed:null});await recommend();}
+    else if(a==='similar'){if(!recommending&&items.has(key))showRoute({view:'foryou',similarKey:key});}
+    else if(a==='clear-similar'){if(!recommending)showRoute({view:'foryou'});}
     else if(a==='calendar'){const item=items.get(key);download(calendarEvent(item,resolvedEvent(item)?.date,resolvedEvent(item)),'streamradar-event.ics','text/calendar');toast('Open the calendar file to add your reminder.');}
     else if(a==='export')download(JSON.stringify(library,null,2),'streamradar-backup.json','application/json');
     else if(a==='legacy-import')await importLegacy();
@@ -1262,10 +1330,10 @@ function applySyncedPreferences(value,signedIn){
 }
 const preferenceSync=new PreferenceSync({client:accountClient,storage:localStorage,onChange:applySyncedPreferences,onStatus:text=>{preferenceStatus=text;const node=$('personal-sync-status');if(node)node.textContent=text;}});
 
-loadLibrary();similarSeed=library.recommendationSeed||null;renderServices();showRoute(entryRoute(startupEntry),false,startupEntry);
+loadLibrary();renderServices();showRoute(entryRoute(startupEntry),false,startupEntry);
 await importLegacy();
 mountAccounts({openDialog:showHistoryDialog,onIdentityChange:user=>preferenceSync.select(user),onPreferencesRefresh:()=>preferenceSync.refresh(),readGuest:()=>{const saved=readJSON('sr_library_v2',null);return readGuestLibrary(localStorage,saved?validLibrary(saved):migrateLegacy(readJSON('sr_wl',[]),readJSON('sr_seen',[]),readJSON('sr_ratings',{})));},validateLibrary:validLibrary,toast,setLibrary:next=>{
-  library=next;if(metadataEpoch!==accountState.epoch){renderMovieChat();metadataEpoch=accountState.epoch;watchMetadata.clear();$('wl-status').textContent='';calendarPlans.clear();calendarEntries=[];calendarLoaded=false;calendarRun++;calendarBusy=false;}similarSeed=next.recommendationSeed||null;[...library.watchlist,...library.seen,...library.recs].forEach(remember);
+  library=next;if(metadataEpoch!==accountState.epoch){similarResults.clear();personalPickState=null;renderMovieChat();metadataEpoch=accountState.epoch;watchMetadata.clear();$('wl-status').textContent='';calendarPlans.clear();calendarEntries=[];calendarLoaded=false;calendarRun++;calendarBusy=false;}[...library.watchlist,...library.seen,...library.recs].forEach(remember);
   if(route.view==='watchlist')renderWatchlist();else if(route.view==='foryou')renderForYou();else if(route.view==='detail'){renderDetailActions();if(detailItem?.type==='tv')renderEpisodes(detailItem);}else if(route.view==='home')renderHomeDashboard();else if(route.view==='browse')renderActiveHome();else if(route.view==='calendar')renderCalendar();
 }});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
