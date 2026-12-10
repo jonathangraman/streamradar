@@ -976,10 +976,10 @@ async function openMovieJourney(item,restoring=false){
  }catch{if(current())target.innerHTML='<p class="empty">Could not load release dates. <button class="text-button" data-action="retry-journey">Retry</button></p>';}
 }
 
-let chatTurns=[],chatPending=false,chatError='',chatEpoch=-1;
+let chatTurns=[],chatProgress='',chatError='',chatEpoch=-1;
 
 function resetMovieChat(){
- chatTurns=[];chatPending=false;chatError='';$('movie-chat-request').value='';
+ chatTurns=[];chatProgress='';chatError='';$('movie-chat-request').value='';
 }
 function renderMovieChat(scrollToLatest=false){
  if(chatEpoch!==accountState.epoch){chatEpoch=accountState.epoch;resetMovieChat();}
@@ -987,57 +987,75 @@ function renderMovieChat(scrollToLatest=false){
  $('movie-chat-sign-in').hidden=signedIn;
  $('movie-chat-form').hidden=!signedIn;
  $('movie-chat-reset').hidden=!signedIn||!chatTurns.length;
- $('movie-chat-reset').disabled=chatPending;
- $('movie-chat-send').disabled=chatPending;
- $('movie-chat-status').textContent=chatPending?'Finding titles…':chatError;
+ $('movie-chat-reset').disabled=Boolean(chatProgress);
+ $('movie-chat-send').disabled=Boolean(chatProgress);
+ $('movie-chat-status').textContent=chatProgress||chatError;
  log.hidden=!signedIn||!chatTurns.length;
  log.innerHTML=chatTurns.map(turn=>`<div class="movie-chat-turn">
   <p class="movie-chat-request">${esc(turn.request)}</p>
   ${turn.reply?`<p class="movie-chat-reply">${esc(turn.reply)}</p>`:''}
-  ${turn.picks?.length?`<ul class="movie-chat-picks">${turn.picks.map(pick=>`<li>
-   <button type="button" class="text-button" data-action="detail" data-key="${esc(keyOf(pick))}">${esc(pick.title)} (${esc(pick.year)})</button>
-   <p>${esc(pick.reason)}</p>
-   <small>${esc(pick.availability||'US streaming availability unconfirmed')}</small>
-  </li>`).join('')}</ul>`:''}
  </div>`).join('');
  if(scrollToLatest)log.scrollTop=log.lastElementChild?.offsetTop||0;
+ const latest=chatTurns.findLast(turn=>turn.reply);
+ const picks=signedIn?visibleRecommendationCards(latest?.picks||[]):[];
+ $('movie-chat-results').hidden=!picks.length;
+ $('movie-chat-cards').innerHTML=picks.map(pick=>recommendationCard(pick,pick.availability||'US streaming availability unconfirmed')).join('');
 }
 $('movie-chat-reset').addEventListener('click',()=>{resetMovieChat();renderMovieChat();$('movie-chat-request').focus();});
 $('movie-chat-form').addEventListener('submit',async event=>{
  event.preventDefault();
  const input=$('movie-chat-request'),request=input.value.trim(),epoch=accountState.epoch;
- if(!request||chatPending||!accountState.user)return;
+ if(!request||chatProgress||!accountState.user)return;
  const turn={request};
  chatTurns.push(turn);
- chatPending=true;chatError='';input.value='';input.focus();renderMovieChat(true);
+ chatProgress='Finding titles…';chatError='';input.value='';input.focus();renderMovieChat(true);
  try{
-  const {data:{session}}=await accountClient.auth.getSession();
-  if(epoch!==accountState.epoch)return;
-  if(!session)throw new Error('Please sign in again.');
   const turns=chatTurns.slice(-5).map(t=>({request:t.request,suggested:(t.picks||[]).map(p=>p.title.slice(0,100))}));
   const body=()=>JSON.stringify({mode:'chat',turns});
   while(turns.length>1&&new TextEncoder().encode(body()).length>4096)turns.shift();
-  const response=await fetch('/api/ai-picks',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:body(),signal:AbortSignal.timeout(65000)});
-  const result=await response.json();
-  if(epoch!==accountState.epoch)return;
-  if(!response.ok)throw new Error(result.error||'Movie chat is unavailable right now.');
-  turn.reply=result.reply;turn.picks=result.picks;chatTurns=chatTurns.slice(-5);
+  const payload=body();
+  for(let attempt=0;attempt<2;attempt++){
+   const {data:{session}}=await accountClient.auth.getSession();
+   if(epoch!==accountState.epoch)return;
+   if(!session)throw new Error('Please sign in again.');
+   const response=await fetch('/api/ai-picks',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:payload,signal:AbortSignal.timeout(65000)});
+   if(epoch!==accountState.epoch)return;
+   const retryAfter=Number(response.headers.get('Retry-After'));
+   if(response.status===429&&attempt===0&&Number.isInteger(retryAfter)&&retryAfter>0&&retryAfter<=60){
+    chatProgress='Message queued. Retrying in '+retryAfter+' '+(retryAfter===1?'second.':'seconds.');
+    renderMovieChat();
+    await new Promise(resolve=>setTimeout(resolve,retryAfter*1000));
+    if(epoch!==accountState.epoch)return;
+    chatProgress='Finding titles…';renderMovieChat();
+    continue;
+   }
+   const result=await response.json();
+   if(epoch!==accountState.epoch)return;
+   if(response.status===429)throw new Error('The shared AI limit is still active. Your message is ready to send again.');
+   if(!response.ok)throw new Error(result.error||'Movie chat is unavailable right now.');
+   turn.reply=result.reply;turn.picks=result.picks;chatTurns=chatTurns.slice(-5);
+   break;
+  }
  }catch(error){
   if(epoch!==accountState.epoch)return;
   chatTurns.pop();
   if(!input.value)input.value=request;
   chatError=error.name==='TimeoutError'?'Movie chat took too long. Try sending again.':error.message;
  }finally{
-  if(epoch===accountState.epoch){chatPending=false;renderMovieChat(true);}
+  if(epoch===accountState.epoch){chatProgress='';renderMovieChat(true);}
  }
 });
 
+function visibleRecommendationCards(titles){
+ return unseenTitles(titles,library,true).filter(isEnglish).filter(item=>!(library.dismissed||[]).includes(keyOf(item)));
+}
+function recommendationCard(item,availability=''){
+ const saved=library.watchlist.some(x=>keyOf(x)===keyOf(item));
+ return `<article class="rec-card">${card(item)}${item.reason?`<p class="rec-why">${esc(item.reason)}</p>`:''}${availability?`<p class="data-note">${esc(availability)}</p>`:''}<div class="rec-actions"><button class="text-button" data-action="watch" data-key="${keyOf(item)}" aria-pressed="${saved}">${saved?'Remove from watchlist':'Add to watchlist'}</button><button class="text-button" data-action="dismiss" data-key="${keyOf(item)}">Not interested</button><button class="text-button" data-action="seen" data-key="${keyOf(item)}">Seen It</button></div>${ratingControl(item)}</article>`;
+}
 function renderForYou(){
   renderMovieChat();
-  $('fy-picks').innerHTML=`<div class="filter-row pick-filters"><label for="pick-media">Type<select id="pick-media"><option value="all">Movies & series</option><option value="movie">Movies</option><option value="tv">Series</option></select></label><label for="pick-genre">Genre<select id="pick-genre">${pickGenres.map(g=>`<option value="${g.id}">${g.label}</option>`).join('')}</select></label><label for="pick-year">Year<select id="pick-year"><option value="all">Any year</option>${pickYears.map(y=>`<option value="${y}">${y}</option>`).join('')}</select></label></div>${similarSeed?`<p class="similar-context">Similar to <strong>${esc(similarSeed.title)}</strong> <button class="text-button" data-action="clear-similar"${recommending?' disabled':''}>Back to personal picks</button></p>`:''}<details class="pick-service-panel"><summary>Services · ${pickServices.length?pickServices.length+' selected':'All'}</summary><fieldset class="pick-services"><legend class="sr-only">Services</legend>${serviceDefinitions.filter(s=>!['all','theaters'].includes(s.id)).map(s=>`<label><input type="checkbox" value="${s.id}" ${pickServices.includes(s.id)?'checked':''} ${recommending?'disabled':''}>${esc(s.label)}</label>`).join('')}</fieldset></details><div class="pick-actions"><button class="gen-btn" data-action="recommend"${recommending?' disabled':''}>${recommending?'Finding picks…':'Refresh picks'}</button> ${accountState.user?`<button class="gen-btn ai-picks-button" data-action="ai-recommend"${recommending?' disabled':''}>Get AI picks</button>`:'<button class="gen-btn ai-picks-button" data-account-open="Sign in for AI picks">Sign in for AI picks</button>'}</div>${accountState.user?'<details class="ai-picks-info"><summary>About AI picks</summary><p>AI picks share some saved titles and ratings with an AI provider. The AI provider does not receive your email.</p></details>':''}<p id="ai-picks-status" class="data-note" role="status">${esc(aiNotice)}</p>`+unseenTitles(library.recs,library,true).filter(isEnglish).filter(x=>!(library.dismissed||[]).includes(keyOf(x))).map(item=>{
-    const saved=library.watchlist.some(x=>keyOf(x)===keyOf(item));
-    return `<article class="rec-card">${card(item)}${item.reason?`<p class="rec-why">${esc(item.reason)}</p>`:''}<div class="rec-actions"><button class="text-button" data-action="watch" data-key="${keyOf(item)}" aria-pressed="${saved}">${saved?'Remove from watchlist':'Add to watchlist'}</button><button class="text-button" data-action="dismiss" data-key="${keyOf(item)}">Not interested</button><button class="text-button" data-action="seen" data-key="${keyOf(item)}">Seen It</button></div>${ratingControl(item)}</article>`;
-  }).join('');
+  $('fy-picks').innerHTML=`<div class="filter-row pick-filters"><label for="pick-media">Type<select id="pick-media"><option value="all">Movies & series</option><option value="movie">Movies</option><option value="tv">Series</option></select></label><label for="pick-genre">Genre<select id="pick-genre">${pickGenres.map(g=>`<option value="${g.id}">${g.label}</option>`).join('')}</select></label><label for="pick-year">Year<select id="pick-year"><option value="all">Any year</option>${pickYears.map(y=>`<option value="${y}">${y}</option>`).join('')}</select></label></div>${similarSeed?`<p class="similar-context">Similar to <strong>${esc(similarSeed.title)}</strong> <button class="text-button" data-action="clear-similar"${recommending?' disabled':''}>Back to personal picks</button></p>`:''}<details class="pick-service-panel"><summary>Services · ${pickServices.length?pickServices.length+' selected':'All'}</summary><fieldset class="pick-services"><legend class="sr-only">Services</legend>${serviceDefinitions.filter(s=>!['all','theaters'].includes(s.id)).map(s=>`<label><input type="checkbox" value="${s.id}" ${pickServices.includes(s.id)?'checked':''} ${recommending?'disabled':''}>${esc(s.label)}</label>`).join('')}</fieldset></details><div class="pick-actions"><button class="gen-btn" data-action="recommend"${recommending?' disabled':''}>${recommending?'Finding picks…':'Refresh picks'}</button> ${accountState.user?`<button class="gen-btn ai-picks-button" data-action="ai-recommend"${recommending?' disabled':''}>Get AI picks</button>`:'<button class="gen-btn ai-picks-button" data-account-open="Sign in for AI picks">Sign in for AI picks</button>'}</div>${accountState.user?'<details class="ai-picks-info"><summary>About AI picks</summary><p>AI picks share some saved titles and ratings with an AI provider. The AI provider does not receive your email.</p></details>':''}<p id="ai-picks-status" class="data-note" role="status">${esc(aiNotice)}</p>`+visibleRecommendationCards(library.recs).map(item=>recommendationCard(item)).join('');
   $('pick-year').value=pickYear;$('pick-year').disabled=recommending;$('pick-year').addEventListener('change',e=>{pickYear=e.target.value;try{persistPreferences();}catch{toast('Could not save filter preferences.');}});
   document.querySelectorAll('.pick-services input').forEach(el=>el.addEventListener('change',()=>{pickServices=[...document.querySelectorAll('.pick-services input:checked')].map(x=>x.value);try{persistPreferences();}catch{toast('Could not save filter preferences.');}}));
   $('pick-media').value=pickMedia;$('pick-genre').value=pickGenre;

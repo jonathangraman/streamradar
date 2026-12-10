@@ -622,10 +622,9 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid #9c
 .movie-chat-log{position:relative;max-height:390px;overflow:auto;overflow-wrap:anywhere;overscroll-behavior:contain}
 .movie-chat-turn+.movie-chat-turn{margin-top:12px}
 .movie-chat-request{background:var(--surface,#242438);border-radius:12px;padding:8px 10px;margin:0 0 8px auto;width:fit-content}
-.movie-chat-reply,.movie-chat-status,.movie-chat small{color:var(--text2);font-size:13px}
+.movie-chat-reply,.movie-chat-status{color:var(--text2);font-size:13px}
 .movie-chat p{line-height:1.45}
 .movie-chat-status:empty{display:none}
-.movie-chat-picks{display:grid;gap:8px;list-style:none;margin:8px 0 0;padding:0}
-.movie-chat-picks li{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px}
-.movie-chat-picks .text-button{min-height:40px;text-align:left}
-.movie-chat-picks p{margin:5px 0}
+#movie-chat-results-title{font-size:17px;margin:0 0 10px}
+#movie-chat-results .rec-card>.data-note{margin:0 0 10px}
+#movie-chat-results .rec-card>.data-note,#movie-chat-results .rec-why{overflow-wrap:anywhere}
