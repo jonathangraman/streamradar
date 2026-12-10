@@ -372,6 +372,7 @@ await dashboardPage.locator('#home-dashboard [data-action="settings"]').click();
 await dashboardPage.locator('[data-dashboard-section="trending"]').uncheck();
 await dashboardPage.locator('#personal-form button[type="submit"]').click();
 assert.equal(await dashboardPage.locator('#home-dashboard details[data-section="trending"]').count(),0);
+await dashboardPage.waitForFunction(()=>history.state?.view==='home'&&!history.state.dialog);
 await dashboardPage.reload();await dashboardPage.locator('#home-dashboard').waitFor();
 assert.equal(await dashboardPage.locator('#home-dashboard details[data-section="trending"]').count(),0);
 for(const width of [320,390,412,1365]){
