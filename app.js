@@ -95,6 +95,7 @@ function renderServices(){
   if(service==='theaters'&&(when.startsWith('trend-')||when.startsWith('season-')))when='now';
   const seasonal=Object.hasOwn(seasonalCollections,when),feature=featuredSeason();
   $('theater-release-filter').hidden=service!=='theaters';$('theater-order-filter').hidden=service!=='theaters'||when==='soon';
+  $('kind').closest('label').hidden=service==='theaters';$('catalog-scope').closest('label').hidden=service==='theaters';
   $('seasonal-feature').hidden=!feature||service==='theaters';$('seasonal-feature').innerHTML=feature?'<button class="svc seasonal-pill'+(when===feature?' on':'')+'" data-action="seasonal" data-season="'+feature+'">'+esc(seasonalCollections[feature].label)+'</button>':'';
   $('kind').disabled=seasonal;$('genre').disabled=seasonal;
   $('network-filter').hidden=service!=='max'||when==='soon';

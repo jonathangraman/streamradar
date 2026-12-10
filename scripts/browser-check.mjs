@@ -315,6 +315,46 @@ assert.match(await dashboardPage.locator('#detail-offers').innerText(),/Premium 
 assert.match(await dashboardPage.locator('#detail-offers').innerText(),/Add-ons: Apple TV, Prime Video, Roku/);
 await dashboardPage.close();
 console.log('PASS: dedicated Home, expanded previews, Browse and search navigation, seasonal collections, provider grouping and mobile layouts.');
+// Theaters: obscure and limited releases must be opt-in, not the default.
+const theaterPage=await context.newPage();
+const theaterFilms=[
+ {id:190001,title:'Popular Test Movie',popularity:80,vote_count:120,original_language:'en',release_date:day(-7),genre_ids:[28]},
+ {id:190002,title:'Thebes: The Musical',popularity:0.0388,vote_count:0,original_language:'en',release_date:day(-1),genre_ids:[10402]},
+ {id:190003,title:'POPCORN!',popularity:1.43,vote_count:0,original_language:'en',release_date:day(0),genre_ids:[35]}
+];
+await theaterPage.route('**/api/tmdb?*',async r=>{
+ const q=new URL(r.request().url()).searchParams,p=q.get('path');
+ if(p==='/discover/movie'&&q.get('region')==='US'&&['2','3'].includes(q.get('with_release_type'))){
+  return r.fulfill({json:{results:q.get('with_release_type')==='2'?[theaterFilms[2]]:theaterFilms.slice(0,2),total_pages:1}});
+ }
+ const film=theaterFilms.find(x=>p==='/movie/'+x.id||p==='/movie/'+x.id+'/release_dates');
+ if(film){
+  if(p.endsWith('/release_dates'))return r.fulfill({json:{results:[{iso_3166_1:'US',release_dates:[{type:film.id===190003?2:3,release_date:film.release_date+'T00:00:00Z'}]}]}});
+  return r.fulfill({json:film});
+ }
+ return r.fallback();
+});
+await theaterPage.goto(base+'/#browse');
+await theaterPage.locator('#svcs [data-service="theaters"]').click();
+await theaterPage.getByText('1 US theatrical releases',{exact:true}).waitFor();
+assert.equal(await theaterPage.locator('#theater-release').inputValue(),'popular');
+assert.equal(await theaterPage.locator('#grid .card[data-key="movie:190001"]').count(),1);
+assert.equal(await theaterPage.locator('#grid .card[data-key="movie:190002"]').count(),0);
+assert.equal(await theaterPage.locator('#grid .card[data-key="movie:190003"]').count(),0);
+await theaterPage.locator('#theater-release').selectOption('all');
+await theaterPage.getByText('3 US theatrical releases',{exact:true}).waitFor();
+assert.equal(await theaterPage.locator('#grid .card').first().getAttribute('data-key'),'movie:190001');
+assert.equal(await theaterPage.locator('#grid .card').last().getAttribute('data-key'),'movie:190003');
+await theaterPage.locator('#theater-release').selectOption('limited');
+await theaterPage.getByText('1 US theatrical releases',{exact:true}).waitFor();
+assert.equal(await theaterPage.locator('#grid .card[data-key="movie:190003"]').count(),1);
+for(const width of [320,390,412,1365]){
+ await theaterPage.setViewportSize({width,height:844});
+ assert.equal(await theaterPage.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+}
+await theaterPage.close();
+console.log('PASS: popular theater defaults, limited/all filters, ranking and mobile layout.');
+
 assert.deepEqual(errors,[]);
 await page.screenshot({path:process.env.BROWSER_SCREENSHOT||'/tmp/streamradar-mobile-check.png',fullPage:true});
 await context.close();await browser.close();server?.kill();console.log('PASS: mobile navigation, episode persistence, watchlist filters, backup import, upcoming streaming events, calendar download, detail date and no page errors.');
