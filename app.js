@@ -119,7 +119,13 @@ document.addEventListener('click',e=>{
  }
 });
 
-let browseProviderLogos=null;
+let browseProviderLogos=null,browseLogoRequest=null;
+function loadBrowseProviderLogos(){
+ if(browseProviderLogos)return Promise.resolve(browseProviderLogos);
+ if(browseLogoRequest)return browseLogoRequest;
+ browseLogoRequest=api('/watch/providers/movie?watch_region=US').then(data=>{browseProviderLogos={};for(const s of serviceDefinitions.filter(s=>!['all','theaters'].includes(s.id))){const p=(data.results||[]).find(p=>s.match(p.provider_name)&&/^\/[\w-]+\.(png|jpe?g|webp)$/i.test(p.logo_path||''));if(p)browseProviderLogos[s.id]=IMG+'w92'+p.logo_path;}updateBrowseLogos();}).then(()=>browseProviderLogos).catch(()=>null).finally(()=>{browseLogoRequest=null;});
+ return browseLogoRequest;
+}
 function updateBrowseLogos(){
  if(!browseProviderLogos)return;
  for(const b of $('svcs').querySelectorAll('[data-service]')){const src=browseProviderLogos[b.dataset.service],dot=b.querySelector('.service-accent-dot');if(src&&dot){const img=document.createElement('img');img.className='service-pill-logo';img.alt='';img.src=src;dot.replaceWith(img);}}
@@ -461,6 +467,7 @@ function openPersonalSettings(){
  form.onchange=e=>{const t=e.target,id=t.dataset.personalService,team=t.dataset.team;if(id)draft.services=t.checked?[...new Set([...draft.services,id])]:draft.services.filter(x=>x!==id);if(team){draft.favorites=t.checked?[...new Set([...draft.favorites,team])]:draft.favorites.filter(x=>x!==team);$('favorite-count').textContent=draft.favorites.length+' favorite teams';}};
  form.onsubmit=e=>{e.preventDefault();try{if(draftEpoch!==accountState.epoch)throw Error('Account changed. Reopen Settings.');const zipText=$('settings-zip').value.trim(),zip=normalizeZip(zipText);if(zipText&&!zip)throw Error('Enter a valid five-digit US ZIP code.');if(zipText!==originalZip){localStorage.setItem('sr_theater_zip',JSON.stringify(zip||''));localStorage.setItem('sr_sports_zip',JSON.stringify(zip||''));theaterZip=zip||'';renderTheaterPanels();}draft.only=$('personal-only').checked;const nextPersonal=normalizePersonal(draft);dashboardSections=normalizeDashboard([...$('dashboard-options').querySelectorAll('input:checked')].map(x=>x.dataset.dashboardSection));personal=accountState.user?nextPersonal:savePersonal(nextPersonal);setActivePersonal(accountState.user?personal:null);service=defaultService();network='all';pickServices=catalogPersonal();persistPreferences();calendarFilters.service='all';$('calendar-service').value=calendarFilters.service;personalGames=null;personalGamesRun++;personalGamesPending=false;homeLoaded=false;dialog.close();renderServices();if(route.view==='home'||route.view==='browse')refreshHome();else if(route.view==='sports')void renderSports($('sports-list'),route.provider||'all',null,captureView().sports,showHistoryDialog);else if(route.view==='calendar')renderCalendar();else if(route.view==='foryou')renderForYou();toast('Preferences saved.');}catch(err){toast(err.message||'Could not save preferences.');}};
  showHistoryDialog(dialog,()=>dialog.showModal());
+ void loadBrowseProviderLogos().then(logos=>{if(!logos||!dialog.open)return;for(const input of dialog.querySelectorAll('[data-personal-service]')){const src=logos[input.dataset.personalService],node=input.parentElement.querySelector('.settings-provider-logo');if(src&&node&&!node.querySelector('img')){const img=document.createElement('img');img.alt='';img.src=src;node.replaceChildren(img);}}});
 }
 
 const scrollSelectors={
@@ -571,6 +578,7 @@ function showRoute(next,push=true,destination=null){
   renderHomeDashboard();
   if(!state.scroll)document.querySelector(scrollSelectors.home).scrollTop=0;
  }else if(next.view==='browse'){
+  void loadBrowseProviderLogos();
   if(next.mode==='trending'&&!state.browse){
    service=catalogPersonal().length?'mine':'all';when='trend-day';network='all';kind='all';genre='all';reality='exclude';scope='catalog';
    $('home-search-input').value='';$('home-search-clear').hidden=true;$('browse-controls').hidden=false;homeLoaded=false;
@@ -1465,7 +1473,6 @@ function openFirstSetup(){
 }
 
 loadLibrary();renderServices();showRoute(entryRoute(startupEntry),false,startupEntry);
-void api('/watch/providers/movie?watch_region=US').then(data=>{browseProviderLogos={};for(const s of serviceDefinitions.filter(s=>!['all','theaters'].includes(s.id))){const p=(data.results||[]).find(p=>s.match(p.provider_name)&&/^\/[\w-]+\.(png|jpe?g|webp)$/i.test(p.logo_path||''));if(p)browseProviderLogos[s.id]=IMG+'w92'+p.logo_path;}updateBrowseLogos();}).catch(()=>{});
 await importLegacy();
 mountAccounts({openDialog:showHistoryDialog,onIdentityChange:user=>preferenceSync.select(user),onPreferencesRefresh:()=>preferenceSync.refresh(),readGuest:()=>{const saved=readJSON('sr_library_v2',null);return readGuestLibrary(localStorage,saved?validLibrary(saved):migrateLegacy(readJSON('sr_wl',[]),readJSON('sr_seen',[]),readJSON('sr_ratings',{})));},validateLibrary:validLibrary,toast,setLibrary:next=>{
   library=next;if(metadataEpoch!==accountState.epoch){similarResults.clear();personalPickState=null;renderMovieChat();metadataEpoch=accountState.epoch;watchMetadata.clear();$('wl-status').textContent='';calendarPlans.clear();calendarEntries=[];calendarLoaded=false;calendarRun++;calendarBusy=false;}[...library.watchlist,...library.seen,...library.recs].forEach(remember);
