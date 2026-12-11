@@ -61,7 +61,6 @@ await context.route('**/api/ai-picks*',r=>r.fulfill({json:{enabled:false}}));
 await context.route('**/auth/v1/settings',r=>r.fulfill({json:{external:{google:false}}}));
 await context.route('https://image.tmdb.org/**',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="92" height="92"><rect width="92" height="92" fill="#123456"/></svg>'}));
 const base=process.env.BASE_URL||'http://127.0.0.1:8766';
-
 // Dedicated diagnostic pass: do not hide failures behind a single assertion.
 const findings=[],errorsByCase=[];
 const cases=[{name:'small-phone',width:320,height:568,touch:true},{name:'android',width:360,height:800,touch:true},{name:'iphone',width:393,height:852,touch:true},{name:'large-phone',width:430,height:932,touch:true},{name:'tablet',width:768,height:1024,touch:true},{name:'landscape',width:844,height:390,touch:true},{name:'laptop',width:1366,height:768,touch:false},{name:'desktop',width:1920,height:1080,touch:false}];
