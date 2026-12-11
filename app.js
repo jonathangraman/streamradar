@@ -645,8 +645,25 @@ document.addEventListener('submit',event=>{
 });
 document.addEventListener('input',event=>{if(event.target.matches('[data-zip-form] input'))event.target.setCustomValidity('');});
 function ratingControl(item){
- const value=library.ratings[keyOf(item)]||0;
- return `<fieldset class="rating-control"><legend>${value?'Your rating: '+value+' of 5':'Rate and mark as seen'}</legend><div class="rating-stars">${[1,2,3,4,5].map(n=>`<span class="rating-star"><span class="rating-star-empty" aria-hidden="true">★</span><span class="rating-star-fill" style="width:${Math.max(0,Math.min(1,value-n+1))*100}%" aria-hidden="true"><span>★</span></span>${[n-0.5,n].map((rating,half)=>`<button class="rating-half ${half?'right':'left'}" data-action="rate" data-key="${keyOf(item)}" data-stars="${rating}" aria-label="Rate ${esc(item.title)} ${rating} of 5 stars" aria-pressed="${value===rating}"><span class="sr-only">${rating}</span></button>`).join('')}</span>`).join('')}</div></fieldset>`;
+ const value=library.ratings[keyOf(item)]||0,key=keyOf(item);
+ return `<fieldset class="rating-control"><legend>${value?'Your rating: '+value+' of 5':'Rate and mark as seen'}</legend><div class="rating-display" aria-hidden="true">${[1,2,3,4,5].map(n=>`<span class="rating-star"><span class="rating-star-empty">★</span><span class="rating-star-fill" style="width:${Math.max(0,Math.min(1,value-n+1))*100}%"><span>★</span></span></span>`).join('')}<strong>${value?value+'/5':'Not rated'}</strong></div><div class="rating-options">${Array.from({length:10},(_,i)=>(i+1)/2).map(rating=>`<button type="button" class="rating-choice" data-action="rate" data-key="${key}" data-stars="${rating}" aria-label="Rate ${esc(item.title)} ${rating} of 5 stars" aria-pressed="${value===rating}">${rating}</button>`).join('')}</div></fieldset>`;
+}
+function openRatingDialog(key){
+ const item=items.get(key);if(!item)return;
+ const dialog=$('rating-dialog');$('rating-dialog-title').textContent=item.title;$('rating-dialog-content').innerHTML=ratingControl(item);
+ if(!dialog.open)showHistoryDialog(dialog,()=>dialog.showModal());
+}
+function rateTitle(key,stars){
+ const item=items.get(key),wasSaved=library.watchlist.some(x=>keyOf(x)===key);
+ save(updateLibrary(library,'rate',item,stars));calendarLoaded=false;
+ const dialog=$('rating-dialog');
+ if(dialog.open){$('rating-dialog-content').innerHTML=ratingControl(item);$('rating-dialog-status').textContent='Saved '+stars+'/5 · In Seen It';}
+ toast('★ '+stars+'/5 saved · '+item.title+(wasSaved?' moved to Seen It':' marked as seen'));
+ if(route.view==='watchlist')renderWatchlist();
+ if(route.view==='detail')renderDetailActions();
+ if(route.view==='foryou')renderForYou();
+ const scope=dialog.open?dialog:$('v-'+route.view);
+ scope.querySelectorAll('[data-action="rate"]').forEach(b=>{if(b.dataset.key===key&&Number(b.dataset.stars)===stars)b.focus({preventScroll:true});});
 }
 
 function renderDetailActions(){if(!detailItem)return;const target=$('detail-actions');if(!target)return;const key=keyOf(detailItem),saved=library.watchlist.some(x=>keyOf(x)===key),event=resolvedEvent(detailItem,today()),date=event?.date;
@@ -766,7 +783,7 @@ function renderWatchlist(){
   const rating=library.ratings[keyOf(item)]||0,watched=Object.values(progress?.episodes||{}).filter(Boolean).length,next=item.next_episode_to_air;
   const providers=(item.subscriptionServices||[]).map(id=>serviceDefinitions.find(s=>s.id===id)?.label).filter(Boolean);
   const stars=[1,2,3,4,5].map(n=>'<span class="wl-star"><span>★</span><span class="wl-star-fill" style="width:'+Math.max(0,Math.min(1,rating-n+1))*100+'%">★</span></span>').join('');
-  return `<div class="wl-card-wrap">${card(item)}<div class="wl-card-extra">${providers.length?'<div class="wl-provider">'+providers.map(name=>esc(name)).join(' · ')+'</div>':''}${progress?.tracking?'<p class="wl-progress">'+watched+' episodes watched</p>':''}${next?.air_date>=today()?'<p class="wl-next">Next: '+esc(formatDate(next.air_date))+'</p>':hasNewEpisodes(item,library)?'<p class="wl-next">New episodes</p>':''}<button class="wl-rating-button" data-action="detail" data-key="${keyOf(item)}" aria-label="Rate ${esc(item.title)}"><span class="wl-stars" aria-hidden="true">${stars}</span><span>${rating?rating+'/5':'Rate'}</span></button><button class="wl-seen-button" data-action="${wlTab==='seen'?'remove-seen':'seen'}" data-key="${keyOf(item)}"><svg class="filter-icon green" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>${wlTab==='seen'?'Remove':'Seen It'}</button></div></div>`;
+  return `<div class="wl-card-wrap">${card(item)}<div class="wl-card-extra">${providers.length?'<div class="wl-provider">'+providers.map(name=>esc(name)).join(' · ')+'</div>':''}${progress?.tracking?'<p class="wl-progress">'+watched+' episodes watched</p>':''}${next?.air_date>=today()?'<p class="wl-next">Next: '+esc(formatDate(next.air_date))+'</p>':hasNewEpisodes(item,library)?'<p class="wl-next">New episodes</p>':''}<button class="wl-rating-button" data-action="open-rating" data-key="${keyOf(item)}" aria-label="Rate ${esc(item.title)}"><span class="wl-stars" aria-hidden="true">${stars}</span><span>${rating?rating+'/5':'Rate'}</span></button><button class="wl-seen-button" data-action="${wlTab==='seen'?'remove-seen':'seen'}" data-key="${keyOf(item)}"><svg class="filter-icon green" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>${wlTab==='seen'?'Remove':'Seen It'}</button></div></div>`;
  }).join('')||'<div class="empty">No titles match. Try another filter or search for a title to save.</div>';
  void refreshWatchMetadata(titles);
 }
@@ -1318,7 +1335,10 @@ document.addEventListener('click',async event=>{
     else if(a==='change-zip'){const panel=b.closest('[data-theater-scope]');panel.innerHTML=theaterPanelHTML(panel.dataset.theaterScope,true);panel.querySelector('input').focus();}
     else if(a==='detail')showRoute({view:'detail',key});else if(a==='actor')showRoute({view:'actor',id:Number(b.dataset.id)});
     else if(a==='settings')openPersonalSettings();else if(a==='settings-account'){document.querySelector('[data-account-open]')?.click();}else if(a==='settings-about'){showRoute({view:'about'});}else if(a==='close-settings')$('personal-settings').close();else if(a==='personal-game')showRoute({view:'sports',gameId:b.dataset.gameId});else if(a==='dashboard-retry'){const node=b.closest('details');if(node)void populateDashboard(node,true);}else if(a==='dashboard-all'){const id=b.dataset.section;if(id==='tonight'){showRoute({view:'calendar',mode:'tonight'});}else if(id==='continue'){showRoute({view:'watchlist',tab:'tracking'});}else if(id==='soon'){showRoute({view:'calendar',mode:'week'});}else if(id==='trending'){showRoute({view:'browse',mode:'trending'});}}else if(a==='personal-export')exportPersonalCalendar();else if(a==='calendar-display'){calendarDisplay=b.dataset.mode;renderCalendar();}else if(a==='calendar-mode'){calendarMode=b.dataset.mode;renderCalendar();}else if(a==='tonight'){showRoute({view:'calendar',mode:'tonight'});}else if(a==='upcoming')showRoute({view:'calendar'});else if(a==='browse-search'){showRoute({view:'browse'});$('home-search-input').focus();}else if(a==='seasonal'){when=b.dataset.season;network='all';renderServices();loadCatalog();}else if(['home','browse','watchlist','foryou','about','sports'].includes(a))showRoute({view:a});else if(a==='back')goBack();
-    else if(['watch','seen','remove-seen','rate','dismiss'].includes(a))mutate(a,key,Number(b.dataset.stars));
+    else if(a==='open-rating'){ $('rating-dialog-status').textContent='Choose a rating in half-star steps. Rating also marks this title as seen.';openRatingDialog(key);}
+    else if(a==='close-rating')$('rating-dialog').close();
+    else if(a==='rate')rateTitle(key,Number(b.dataset.stars));
+    else if(['watch','seen','remove-seen','dismiss'].includes(a))mutate(a,key);
     else if(a==='service'){service=b.dataset.service;network='all';if(service==='theaters'){type='movie';kind='movie';}renderServices();loadCatalog();}
     else if(a==='type'){type=b.dataset.type;renderServices();loadCatalog();}
     else if(a==='clear-search')clearSearch();else if(a==='retry-search')search($('home-search-input').value.trim());
