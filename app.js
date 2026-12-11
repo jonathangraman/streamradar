@@ -1351,7 +1351,7 @@ document.addEventListener('click',async event=>{
     else if(a==='episodes-caught-up'){const item=items.get(key);save(setEpisodeProgress(library,item,episodeItems.filter(e=>e.air_date&&e.air_date<=today()),true));renderEpisodes(item);renderDetailActions();toast('Episode progress saved.');}
     else if(a==='change-zip'){const panel=b.closest('[data-theater-scope]');panel.innerHTML=theaterPanelHTML(panel.dataset.theaterScope,true);panel.querySelector('input').focus();}
     else if(a==='detail')showRoute({view:'detail',key});else if(a==='actor')showRoute({view:'actor',id:Number(b.dataset.id)});
-    else if(a==='settings')openPersonalSettings();else if(a==='settings-account'){document.querySelector('[data-account-open]')?.click();}else if(a==='settings-about'){showRoute({view:'about'});}else if(a==='close-settings')$('personal-settings').close();else if(a==='personal-game')showRoute({view:'sports',gameId:b.dataset.gameId});else if(a==='dashboard-retry'){const node=b.closest('details');if(node)void populateDashboard(node,true);}else if(a==='dashboard-all'){const id=b.dataset.section;if(id==='tonight'){showRoute({view:'calendar',mode:'tonight'});}else if(id==='continue'){showRoute({view:'watchlist',tab:'tracking'});}else if(id==='soon'){showRoute({view:'calendar',mode:'week'});}else if(id==='trending'){showRoute({view:'browse',mode:'trending'});}}else if(a==='personal-export')exportPersonalCalendar();else if(a==='calendar-display'){calendarDisplay=b.dataset.mode;renderCalendar();}else if(a==='calendar-mode'){calendarMode=b.dataset.mode;renderCalendar();}else if(a==='tonight'){showRoute({view:'calendar',mode:'tonight'});}else if(a==='upcoming')showRoute({view:'calendar'});else if(a==='browse-search'){showRoute({view:'browse'});$('home-search-input').focus();}else if(a==='seasonal'){when=b.dataset.season;network='all';renderServices();loadCatalog();}else if(['home','browse','watchlist','foryou','about','sports'].includes(a))showRoute({view:a});else if(a==='back')goBack();
+    else if(a==='settings')openPersonalSettings();else if(a==='settings-account'){document.querySelector('[data-account-open]')?.click();}else if(a==='settings-about'){showRoute({view:'about'});}else if(a==='close-settings')$('personal-settings').close();else if(a==='personal-game')showRoute({view:'sports',gameId:b.dataset.gameId});else if(a==='dashboard-retry'){const node=b.closest('details');if(node)scheduleDashboard(node,true);}else if(a==='dashboard-all'){const id=b.dataset.section;if(id==='tonight'){showRoute({view:'calendar',mode:'tonight'});}else if(id==='continue'){showRoute({view:'watchlist',tab:'tracking'});}else if(id==='soon'){showRoute({view:'calendar',mode:'week'});}else if(id==='trending'){showRoute({view:'browse',mode:'trending'});}}else if(a==='personal-export')exportPersonalCalendar();else if(a==='calendar-display'){calendarDisplay=b.dataset.mode;renderCalendar();}else if(a==='calendar-mode'){calendarMode=b.dataset.mode;renderCalendar();}else if(a==='tonight'){showRoute({view:'calendar',mode:'tonight'});}else if(a==='upcoming')showRoute({view:'calendar'});else if(a==='browse-search'){showRoute({view:'browse'});$('home-search-input').focus();}else if(a==='seasonal'){when=b.dataset.season;network='all';renderServices();loadCatalog();}else if(['home','browse','watchlist','foryou','about','sports'].includes(a))showRoute({view:a});else if(a==='back')goBack();
 else if(a==='open-rating'){ $('rating-dialog-status').textContent='Choose a rating in half-star steps. Rating also marks this title as seen.';openRatingDialog(key);}
     else if(a==='close-rating')$('rating-dialog').close();
     else if(a==='rate')rateTitle(key,Number(b.dataset.stars));
@@ -1407,6 +1407,20 @@ const updateNetworkStatus=()=>{$('offline').hidden=navigator.onLine;};window.add
 
 let dashboardSignature='',dashboardGeneration=0,preferenceStatus='Checking preferences…';
 const dashboardState=new Map();
+const dashboardQueue=new Map();let dashboardActive=0;
+function scheduleDashboard(node,retry=false){
+ if(route.view!=='home'||!node.open||node.dataset.generation!==String(dashboardGeneration))return;
+ const key=node.dataset.generation+':'+node.dataset.section;if(dashboardQueue.has(key))return;
+ dashboardQueue.set(key,{node,retry});drainDashboardQueue();
+}
+function drainDashboardQueue(){
+ if(route.view!=='home'){dashboardQueue.clear();return;}
+ while(dashboardActive<2&&dashboardQueue.size){
+  const [key,task]=dashboardQueue.entries().next().value;dashboardQueue.delete(key);
+  if(!task.node.isConnected||!task.node.open||task.node.dataset.generation!==String(dashboardGeneration))continue;
+  dashboardActive++;void populateDashboard(task.node,task.retry).finally(()=>{dashboardActive--;drainDashboardQueue();});
+ }
+}
 function dashboardCard(row,section){
  if(row.game){const g=row.game;return '<button class="dashboard-item" data-action="personal-game" data-game-id="'+esc(g.id)+'"><span class="dashboard-thumb">★</span><span><strong>'+esc(g.title)+'</strong><small>'+esc(row.label)+'</small></span><span aria-hidden="true">›</span></button>';}
  const item=remember(row.item);if(!item)return '';
@@ -1434,11 +1448,11 @@ function renderHomeDashboard(){
  const signature=JSON.stringify([accountState.epoch,today(),dashboardSections,personal,hideWatched,hideKids,library.watchlist.map(keyOf),library.seen.map(keyOf),library.progress]);
  if(signature!==dashboardSignature){
   const existing=new Map([...root.querySelectorAll('details')].map(x=>[x.dataset.section,x.open]));
-  dashboardSignature=signature;dashboardGeneration++;dashboardState.clear();
+  dashboardSignature=signature;dashboardGeneration++;dashboardState.clear();dashboardQueue.clear();
   root.innerHTML='<div class="dashboard-heading"><div><span class="dashboard-kicker">'+esc(new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'}))+'</span><h2>What to watch</h2></div><button class="text-button" data-action="settings">Customize</button></div>'+(!dashboardSections.length?'<p class="dashboard-note">Enable sections in Settings to personalize your Home.</p>':'')+homeSections.filter(s=>dashboardSections.includes(s.id)).map(s=>'<details class="dashboard-section" data-section="'+s.id+'" data-generation="'+dashboardGeneration+'"><summary><span><i class="dashboard-section-icon" aria-hidden="true">'+({tonight:'◉',continue:'▶',trending:'↗',soon:'◷'}[s.id]||'')+'</i><strong>'+esc(s.label)+'</strong><small>'+esc(s.hint)+'</small></span><span class="dashboard-chevron" aria-hidden="true">›</span></summary><div class="dashboard-body"></div></details>').join('');
-  root.querySelectorAll('details').forEach(node=>{node.addEventListener('toggle',()=>{if(node.open&&!root.hidden)void populateDashboard(node);});node.open=existing.get(node.dataset.section)!==false;});
+  root.querySelectorAll('details').forEach(node=>{node.addEventListener('toggle',()=>{if(node.open&&!root.hidden)scheduleDashboard(node);});node.open=existing.get(node.dataset.section)!==false;});
  }
- root.querySelectorAll('details[open]').forEach(node=>void populateDashboard(node));
+ root.querySelectorAll('details[open]').forEach(node=>scheduleDashboard(node));
 }
 function applySyncedPreferences(value,signedIn){
  const next=normalizePreferences(value),before=JSON.stringify(currentPreferences());

@@ -33,5 +33,5 @@ http.createServer(async(req,res)=>{
   const file=name==='/'?'index.html':name.slice(1);
   if(!files.has(file)){res.writeHead(404).end();return;}
   res.setHeader('Content-Type',file.endsWith('.png')?'image/png':file.endsWith('.html')?'text/html':file.endsWith('.css')?'text/css':file.endsWith('.json')?'application/json':'application/javascript');
-  res.setHeader('Cache-Control','no-cache');res.end(fs.readFileSync(path.join(root,file)));
+  res.setHeader('Cache-Control','no-cache');res.end(fs.readFileSync(path.join(root,process.env.SERVE_BUILD==='1'?'public':'',file)));
 }).listen(Number(process.env.PORT||8765),'127.0.0.1',()=>console.log('StreamRadar preview on port '+(process.env.PORT||8765)));
