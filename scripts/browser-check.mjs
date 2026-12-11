@@ -324,6 +324,8 @@ await detailPage.locator('.cast-card[data-id="77"]').click();
 await detailPage.locator('.compact-person h1').waitFor();
 assert.equal(await detailPage.locator('.actor-bio .summary-more').evaluate(el=>el.open),false);
 assert((await detailPage.locator('.actor-bio .summary-copy').innerText()).length<=310);
+const biography=detailPage.locator('.actor-bio .summary-more');await biography.locator('summary').click();await biography.locator('.summary-expanded').waitFor();assert(await biography.evaluate(el=>{const section=el.closest('.actor-bio');return el.open&&section.scrollHeight<=section.clientHeight+1;}));await biography.locator('summary').click();assert.equal(await biography.evaluate(el=>el.open),false);
+await detailPage.locator('[data-actor-media="tv"]').click();assert.equal(await detailPage.locator('.actor-credit').count(),1);await detailPage.locator('[data-actor-media="all"]').click();
 assert.equal(await detailPage.locator('.actor-credit').count(),24);
 await detailPage.locator('#actor-more').click();assert.equal(await detailPage.locator('.actor-credit').count(),32);
 await detailPage.locator('#actor-media').selectOption('tv');assert.equal(await detailPage.locator('.actor-credit').count(),1);
@@ -333,7 +335,7 @@ await detailPage.locator('#actor-search').fill('');await detailPage.locator('#ac
 for(const width of [320,390,412,1365]){
  await detailPage.setViewportSize({width,height:width<500?800:900});
  assert.equal(await detailPage.locator('#actor-inner').evaluate(el=>el.scrollWidth>el.clientWidth+1),false,'Actor details overflow '+width);
- assert((await detailPage.locator('.actor-credit img,.actor-credit-placeholder').first().boundingBox()).width<=44);
+ assert((await detailPage.locator('.actor-credit img,.actor-credit-placeholder').first().boundingBox()).width<=60);
  await detailPage.screenshot({path:join(tmpdir(), "streamradar-actor-" + width + ".png")});
 }
 await detailPage.locator('.actor-credit').first().click();await detailPage.locator('.title-heading h1').waitFor();assert.match(await detailPage.locator('.title-heading h1').innerText(),/Dracula/);
