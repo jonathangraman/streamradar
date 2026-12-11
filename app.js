@@ -6,7 +6,7 @@ import {buildReleasePlan,movieWindowEvents,formatDigitalQuote,showMovieJourney,r
 import {filterKidsTitles,classifyTheatricalRelease,matchesTheaterFilter,theaterBrowseCompare,displayOfferGroups,seasonalCollections,featuredSeason,seasonalQueries,createRequestCache,theaterNewestFirst,validRating,eligibleCalendarSeries,mergeRemembered,setEpisodeProgress,hasNewEpisodes,filterWatchlist,resolvedEvent,movieStreamingEvents,futureMovieQuery,episodeLabelsAllowed,streamingArrival,streamingArrivalQuery,matchesOriginalSeries,matchesOriginalMovie,matchesReality,catalogBatchTarget,catalogScanLimit,scheduledVerifiedReleases,browseGenres,matchesBrowseGenre,activeVerifiedOffers,withVerifiedUSOffers,unseenTitles,matchesPickYear,rankRecommendations,pickSubscriptionOffers,upcomingPremiere,upcomingSeasonQuery,isOriginalSeries,keyOf,isEnglish,isNarrativeMovie,pickGenres,pickGenreIds,pickKeyword,matchesPick,parseRoute,normalize,escapeHTML as esc,formatDate,today,shiftedDate,activityDate,recentActivityFirst,contentLabels,calendarSeasonEpisodes,releaseMilestone,newestFirst,catalogQuery,normalizeZip,theaterURL,calendarEvent,emptyLibrary,migrateLegacy,updateLibrary,commitLibrary,createSequence,serviceDefinitions,providerIds} from './core.js';
 import {legacy} from './legacy-config.js';
 import {mountAccounts,accountState} from './accounts.js';
-import {client as accountClient} from './auth-client.js';
+import {client as accountClient,initialSession,recoveryRequested,callbackError,googleAvailable} from './auth-client.js';
 import {recommendationSeeds,tasteProfile} from './core.js';
 import {commitGuestLibrary,readGuestLibrary,mergeGuestLibrary} from './library-sync.js';
 
@@ -1330,12 +1330,69 @@ function applySyncedPreferences(value,signedIn){
 }
 const preferenceSync=new PreferenceSync({client:accountClient,storage:localStorage,onChange:applySyncedPreferences,onStatus:text=>{preferenceStatus=text;const node=$('personal-sync-status');if(node)node.textContent=text;}});
 
+
+const setupKey='sr_setup_v1';
+function shouldOfferSetup(){
+ try{
+  if(localStorage.getItem(setupKey))return false;
+  const existing=initialSession||recoveryRequested||callbackError||['sr_personalization_v1','sr_preferences_v1','sr_dashboard_v1','sr_theater_zip','sr_sports_zip','sr_library_v2','sr_wl','sr_seen','sr_ratings','sr_device_id','sr_auth_v1'].some(k=>localStorage.getItem(k)!==null)||Object.keys(localStorage).some(k=>k.startsWith('sr_account_')||k.startsWith('sr_library_'));
+  if(existing||initialRoute.view!=='home'){localStorage.setItem(setupKey,'1');return false;}
+  return true;
+ }catch{return false;}
+}
+const offerSetup=shouldOfferSetup();
+function openFirstSetup(){
+ const dialog=$('first-setup'),body=$('setup-content');
+ let step=0,selected=new Set(personal.services),zip=theaterZip||'',google=false,logos={},busy=false;
+ const choices=serviceDefinitions.filter(s=>!['all','theaters'].includes(s.id));
+ const finish=()=>{localStorage.setItem(setupKey,'1');dialog.close();};
+ function saveChoices(){
+  const next=normalizePersonal({...personal,services:[...selected],only:selected.size>0});
+  personal=savePersonal(next);setActivePersonal(null);service=defaultService();network='all';pickServices=catalogPersonal();persistPreferences();
+  if(zip){localStorage.setItem('sr_theater_zip',JSON.stringify(zip));localStorage.setItem('sr_sports_zip',JSON.stringify(zip));theaterZip=zip;renderTheaterPanels();}
+  calendarFilters.service=defaultService();$('calendar-service').value=calendarFilters.service;homeLoaded=false;renderServices();refreshHome();
+ }
+ function render(){
+  $('setup-step').textContent='STEP '+(step+1)+' OF 3';
+  $('setup-progress').innerHTML=[0,1,2].map(n=>'<span class="'+(n<=step?'active':'')+'"></span>').join('');
+  $('setup-title').textContent=['Choose your streaming services','Where are you located?','Make StreamRadar yours'][step];
+  if(step===0)body.innerHTML='<p>See what is available on the services you subscribe to.</p><div class="setup-services">'+choices.map(s=>'<button type="button" class="setup-service" data-setup-service="'+s.id+'" aria-pressed="'+selected.has(s.id)+'">'+(logos[s.id]?'<img alt="" src="'+logos[s.id]+'">':'<span class="setup-monogram" aria-hidden="true">'+esc(s.label.slice(0,2).toUpperCase())+'</span>')+'<span>'+esc(s.label)+'</span><span class="setup-check" aria-hidden="true">✓</span></button>').join('')+'</div>';
+  if(step===1)body.innerHTML='<p>Find nearby movie theaters and local sports broadcasts. No exact location required.</p><label class="setup-zip-label" for="setup-zip">US ZIP code</label><input id="setup-zip" inputmode="numeric" autocomplete="postal-code" maxlength="5" pattern="[0-9]{5}" placeholder="Enter ZIP code" value="'+esc(zip)+'">';
+  if(step===2)body.innerHTML='<p>Save your watchlist, ratings and preferences with an optional account.</p><button type="button" class="account-google" data-setup-action="google" '+(google?'':'hidden')+'><svg aria-hidden="true" width="22" height="22" viewBox="0 0 48 48"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.1v5.1h6.6c3.9-3.6 6.1-8.8 6.1-14.9Z"/><path fill="#34A853" d="M24 44c5.5 0 10.2-1.8 13.6-4.9l-6.6-5.1c-1.8 1.2-4.2 2-7 2-5.3 0-9.9-3.6-11.5-8.5H5.7v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.5 27.5a12 12 0 0 1 0-7V15.2H5.7a20 20 0 0 0 0 17.6Z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.7A19.3 19.3 0 0 0 24 4 20 20 0 0 0 5.7 15.2l6.8 5.3C14.1 15.6 18.7 12 24 12Z"/></svg>Continue with Google</button><button type="button" class="setup-email" data-setup-action="email">Continue with email</button><button type="button" class="btn-main" data-setup-action="guest">Continue as guest</button>';
+  $('setup-back').hidden=step===0;$('setup-next').hidden=step===2;$('setup-skip-step').hidden=step===2;
+ }
+ dialog.addEventListener('click',async e=>{
+  if(busy)return;
+  const team=e.target.closest('[data-setup-service]');if(team){const id=team.dataset.setupService;selected.has(id)?selected.delete(id):selected.add(id);team.setAttribute('aria-pressed',String(selected.has(id)));return;}
+  const action=e.target.closest('[data-setup-action]')?.dataset.setupAction;if(!action)return;
+  try{
+   if(action==='skip-all'){finish();return;}
+   if(action==='back'){step--;render();return;}
+   if(action==='next'||action==='skip-step'){
+    if(step===1){const input=$('setup-zip');if(action==='next'&&input.value.trim()&&!normalizeZip(input.value)){input.setCustomValidity('Enter a five-digit US ZIP code.');input.reportValidity();return;}zip=action==='next'?normalizeZip(input.value)||'':'';}
+    if(action==='skip-step'&&step===0)selected.clear();step++;render();return;
+   }
+   if(['google','email','guest'].includes(action)){
+    saveChoices();
+    if(action==='google'){busy=true;const {error}=await accountClient.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+'/',scopes:'openid email profile'}});if(error)throw error;finish();}
+    else{finish();if(action==='email'){document.querySelector('[data-account-open]')?.click();document.querySelector('[data-account-action="signup"]')?.click();}}
+   }
+  }catch(error){$('setup-error').textContent=error.message||'Could not save setup. Please try again.';}finally{busy=false;}
+ });
+ dialog.addEventListener('input',e=>{if(e.target.id==='setup-zip'){zip=e.target.value;e.target.setCustomValidity('');}});
+ dialog.addEventListener('cancel',e=>{e.preventDefault();try{finish();}catch{dialog.close();}});
+ render();dialog.showModal();
+ void googleAvailable.then(enabled=>{google=enabled;const btn=body.querySelector('[data-setup-action="google"]');if(btn)btn.hidden=!enabled;});
+ void api('/watch/providers/movie?watch_region=US').then(data=>{for(const s of choices){const p=(data.results||[]).find(p=>s.match(p.provider_name)&&/^\/[\w-]+\.(png|jpe?g|webp)$/i.test(p.logo_path||''));if(p)logos[s.id]=IMG+'w92'+p.logo_path;}if(dialog.open&&step===0)render();}).catch(()=>{});
+}
+
 loadLibrary();renderServices();showRoute(entryRoute(startupEntry),false,startupEntry);
 await importLegacy();
 mountAccounts({openDialog:showHistoryDialog,onIdentityChange:user=>preferenceSync.select(user),onPreferencesRefresh:()=>preferenceSync.refresh(),readGuest:()=>{const saved=readJSON('sr_library_v2',null);return readGuestLibrary(localStorage,saved?validLibrary(saved):migrateLegacy(readJSON('sr_wl',[]),readJSON('sr_seen',[]),readJSON('sr_ratings',{})));},validateLibrary:validLibrary,toast,setLibrary:next=>{
   library=next;if(metadataEpoch!==accountState.epoch){similarResults.clear();personalPickState=null;renderMovieChat();metadataEpoch=accountState.epoch;watchMetadata.clear();$('wl-status').textContent='';calendarPlans.clear();calendarEntries=[];calendarLoaded=false;calendarRun++;calendarBusy=false;}[...library.watchlist,...library.seen,...library.recs].forEach(remember);
   if(route.view==='watchlist')renderWatchlist();else if(route.view==='foryou')renderForYou();else if(route.view==='detail'){renderDetailActions();if(detailItem?.type==='tv')renderEpisodes(detailItem);}else if(route.view==='home')renderHomeDashboard();else if(route.view==='browse')renderActiveHome();else if(route.view==='calendar')renderCalendar();
 }});
+if(offerSetup&&!accountState.user)openFirstSetup();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 
 $('movie-journey-dialog').addEventListener('click',event=>{
