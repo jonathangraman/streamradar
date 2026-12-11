@@ -478,24 +478,25 @@ await kidsPage.route('**/api/tmdb?*',async r=>{
  return r.fallback();
 });
 await kidsPage.goto(base+'/#browse');
-if(await kidsPage.locator('#browse-advanced').isHidden())await kidsPage.locator('#browse-filter-toggle').click();
+
 await kidsPage.locator('#hide-kids').waitFor();
 assert.equal(await kidsPage.locator('#hide-kids').isChecked(),false);
 await kidsPage.locator('#home-search-input').fill('Test');
 await kidsPage.locator('#grid [data-key="movie:195001"]').waitFor();
 assert.equal(await kidsPage.locator('#grid [data-key="tv:195003"]').count(),1);
-if(await kidsPage.locator('#browse-advanced').isHidden())await kidsPage.locator('#browse-filter-toggle').click();
+assert.equal(await kidsPage.locator('#browse-controls').isVisible(),false);
+assert.equal(await kidsPage.locator('#hide-kids').isVisible(),true);
 await kidsPage.locator('#hide-kids').check();
 await kidsPage.getByText('1 matches',{exact:true}).waitFor();
 assert.equal(await kidsPage.locator('#grid [data-key="movie:195001"]').count(),0);
 assert.equal(await kidsPage.locator('#grid [data-key="tv:195003"]').count(),0);
 assert.equal(await kidsPage.locator('#grid [data-key="movie:195002"]').count(),1);
-await kidsPage.reload();if(await kidsPage.locator('#browse-advanced').isHidden())await kidsPage.locator('#browse-filter-toggle').click();
+await kidsPage.reload();
 await kidsPage.locator('#hide-kids').waitFor();
 assert.equal(await kidsPage.locator('#hide-kids').isChecked(),true);
 await kidsPage.locator('#home-search-input').fill('Test');
 await kidsPage.getByText('1 matches',{exact:true}).waitFor();
-if(await kidsPage.locator('#browse-advanced').isHidden())await kidsPage.locator('#browse-filter-toggle').click();
+
 await kidsPage.locator('#hide-kids').uncheck();
 await kidsPage.getByText('3 matches',{exact:true}).waitFor();
 assert.equal(await kidsPage.locator('#grid [data-key="movie:195001"]').count(),1);
