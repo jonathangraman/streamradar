@@ -282,8 +282,9 @@ assert.equal(await nflPage.locator('[data-game-details="nhl-test-dal"]').count()
 assert.match(await nflCard.innerText(),/Sample Play By Play/);
 assert.doesNotMatch(await nflCard.innerText(),/Local market/);
 const nflZip=nflPage.getByRole('textbox',{name:'US ZIP code'});
+if(await nflPage.locator('.sports-zip-form input[name=zip]').isHidden())await nflPage.locator('[data-sports-zip-toggle]').click();
 await nflZip.fill('75025');
-if(await nflPage.locator('.sports-zip-form input[name=zip]').isHidden())await nflPage.locator('[data-sports-zip-toggle]').click();await nflPage.locator('.sports-zip-form').getByRole('button',{name:'Save'}).click();
+await nflPage.locator('.sports-zip-form').getByRole('button',{name:'Save'}).click();
 await nflCard.getByText('Local market').waitFor();
 const outOfMarketCard=nflPage.locator('[data-game-details="nfl-out-of-market"]');
 assert.equal(await outOfMarketCard.locator('.sports-pills').innerText(),'FOX');
@@ -301,8 +302,9 @@ for(const width of [320,390,412,1365]){
  assert.equal(await nflDialog.evaluate(node=>node.scrollWidth>node.clientWidth+1),false);
  await nflDialog.getByRole('button',{name:'Close'}).click();
 }
+if(await nflPage.locator('.sports-zip-form input[name=zip]').isHidden())await nflPage.locator('[data-sports-zip-toggle]').click();
 await nflZip.fill('75020');
-if(await nflPage.locator('.sports-zip-form input[name=zip]').isHidden())await nflPage.locator('[data-sports-zip-toggle]').click();await nflPage.locator('.sports-zip-form').getByRole('button',{name:'Save'}).click();
+await nflPage.locator('.sports-zip-form').getByRole('button',{name:'Save'}).click();
 await nflCard.getByText('Local market').waitFor({state:'hidden'});
 await nflPage.close();
 console.log('PASS: upcoming NFL announcers, ZIP-specific local station, unknown ZIP fallback, source attribution and Sports details at four widths.');
