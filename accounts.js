@@ -9,14 +9,17 @@ export function mountAccounts({readGuest,setLibrary,validateLibrary,toast,onIden
   const message=text=>{const target=document.getElementById('account-message');if(target)target.textContent=text;};
   const render=()=>{
     document.querySelectorAll('[data-account-open]').forEach(b=>{b.textContent=accountState.user?'Account':b.dataset.accountOpen||'Sign in';});
+    const social=!accountState.user&&['signin','signup'].includes(mode);
+    dialog.classList.toggle('account-auth',!accountState.user||mode==='password');
+    document.getElementById('account-title').textContent=mode==='password'?'Reset password':accountState.user?'Your account':mode==='signup'?'Make StreamRadar yours':mode==='reset'?'Reset your password':'Welcome back';
     if(accountState.user&&mode!=='password'){
       const guest=readGuest(),count=new Set([...guest.watchlist,...guest.seen].map(x=>x.type+':'+x.id)).size;
       content.innerHTML=`<p class="account-email">${esc(accountState.user.email)}</p><p id="account-sync-status" role="status">${esc(status)}</p><div class="account-actions"><button class="btn-main" data-account-action="sync">Sync now</button><button class="text-button" data-account-action="signout">Sign out</button></div><section class="account-import"><h3>Browser saves</h3><p>${count?count+' titles saved here. ':''}${count||guest.dismissed.length?'Import only your own saves.':'No browser saves to import.'}</p><button class="text-button" data-account-action="import" ${!count&&!guest.dismissed.length?'disabled':''}>Import this browser’s saves</button></section><p id="account-message" role="status"></p>`;
     }else{
       const password=mode!=='reset';
-      content.innerHTML=`<form id="account-form">${mode==='password'?'':'<label for="account-email">Email<input id="account-email" type="email" name="email" autocomplete="email" maxlength="254" required></label>'}${password?`<label for="account-password">${mode==='password'?'New password':'Password'}<input id="account-password" name="password" type="password" autocomplete="${mode==='signin'?'current-password':'new-password'}" ${mode==='signin'?'':'minlength="10"'} maxlength="128" required></label>`:''}<button class="btn-main" type="submit">${mode==='signup'?'Create private account':mode==='reset'?'Send reset link':mode==='password'?'Save new password':'Sign in'}</button></form><p id="account-message" role="status"></p><div class="account-actions">${mode==='signin'?'<button class="text-button" data-account-action="signup">Create an account</button><button class="text-button" data-account-action="reset">Forgot password?</button>':mode==='password'?'':'<button class="text-button" data-account-action="signin">Back to sign in</button>'}</div>`;
+      content.innerHTML=`${social?`<p class="account-intro">Your entertainment. All in one place.</p><div class="account-social" ${googleEnabled?'':'hidden'}><button type="button" class="account-google" data-account-action="google"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 48 48"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.1v5.1h6.6c3.9-3.6 6.1-8.8 6.1-14.9Z"/><path fill="#34A853" d="M24 44c5.5 0 10.2-1.8 13.6-4.9l-6.6-5.1c-1.8 1.2-4.2 2-7 2-5.3 0-9.9-3.6-11.5-8.5H5.7v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.5 27.5a12 12 0 0 1 0-7V15.2H5.7a20 20 0 0 0 0 17.6Z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.7A19.3 19.3 0 0 0 24 4 20 20 0 0 0 5.7 15.2l6.8 5.3C14.1 15.6 18.7 12 24 12Z"/></svg><span>Continue with Google</span></button><div class="account-divider"><span>OR ${mode==='signup'?'SIGN UP':'SIGN IN'} WITH EMAIL</span></div></div>`:''}<form id="account-form">${mode==='password'?'':'<label for="account-email">Email<input id="account-email" type="email" name="email" autocomplete="email" maxlength="254" required></label>'}${password?`<label for="account-password">${mode==='password'?'New password':'Password'}<input id="account-password" name="password" type="password" autocomplete="${mode==='signin'?'current-password':'new-password'}" ${mode==='signin'?'':'minlength="10"'} maxlength="128" required><button type="button" class="account-password-toggle" data-account-action="toggle-password" aria-pressed="false" aria-controls="account-password">Show</button></label>`:''}<button class="btn-main" type="submit">${mode==='signup'?'Create private account':mode==='reset'?'Send reset link':mode==='password'?'Save new password':'Sign in'}</button></form><p id="account-message" role="status"></p><div class="account-actions">${mode==='signin'?'<button class="text-button" data-account-action="signup">Create an account</button><button class="text-button" data-account-action="reset">Forgot password?</button>':mode==='password'?'':'<button class="text-button" data-account-action="signin">Back to sign in</button>'}</div>`;
     }
-    if(!accountState.user&&mode!=='password')content.insertAdjacentHTML('beforeend',`<button class="text-button account-google" data-account-action="google" ${googleEnabled?'':'hidden'}>Continue with Google</button>`);
+    if(social)content.insertAdjacentHTML('beforeend',`<button type="button" class="account-guest" data-account-close>Continue as guest →</button>`);
   };
   const cloud=new CloudLibrary({client,storage:localStorage,onChange:next=>{
     try{setLibrary(validateLibrary(next));}catch{status='Could not read the cloud library. Your existing data has not been deleted.';render();}
@@ -37,6 +40,7 @@ export function mountAccounts({readGuest,setLibrary,validateLibrary,toast,onIden
     if(event.target.closest('[data-account-close]')){dialog.close();return;}
     const action=event.target.closest('[data-account-action]')?.dataset.accountAction;
     if(!action||busy)return;
+    if(action==='toggle-password'){const input=document.getElementById('account-password'),button=event.target.closest('[data-account-action]');const shown=input.type==='password';input.type=shown?'text':'password';button.textContent=shown?'Hide':'Show';button.setAttribute('aria-pressed',String(shown));return;}
     if(['signin','signup','reset'].includes(action)){mode=action;render();return;}
     busy=true;
     try{
@@ -78,7 +82,7 @@ export function mountAccounts({readGuest,setLibrary,validateLibrary,toast,onIden
     void select(session);
   },0);});
   const refresh=()=>{if(accountState.user&&document.visibilityState==='visible'){void cloud.sync();void onPreferencesRefresh();}};
-  void googleAvailable.then(enabled=>{googleEnabled=enabled;const button=content.querySelector('[data-account-action="google"]');if(button)button.hidden=!enabled;});
+  void googleAvailable.then(enabled=>{googleEnabled=enabled;const panel=content.querySelector('.account-social');if(panel)panel.hidden=!enabled;});
   window.addEventListener('online',refresh);document.addEventListener('visibilitychange',refresh);setInterval(refresh,30000);
   void select(initialSession).then(()=>{render();if(recoveryRequested||callbackError){dialog.showModal();if(callbackError)message(callbackError);}});
 }
