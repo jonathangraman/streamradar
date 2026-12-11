@@ -427,12 +427,14 @@ function onSearch(){
   $('count-lbl').textContent='Searching…';$('grid').innerHTML='<div class="loading">Searching titles…</div>';searchTimer=setTimeout(()=>search(q),300);
 }
 async function search(q){
+  if(route.view!=='browse'||q!==$('home-search-input').value.trim()||!q)return;
+  clearTimeout(searchTimer);catalogController?.abort();searchController?.abort();
   const request=sequence.next();searchController=new AbortController();const signal=searchController.signal;
   try{
     const parts=await Promise.all(['movie','tv'].map(async t=>{const d=await api(`/search/${t}?query=${encodeURIComponent(q)}&page=1`,{signal});return (d.results||[]).map(x=>normalize(x,t)).filter(isEnglish);}));
     if(!sequence.current(request))return;
     const found=visibleTitles(parts.flat()).sort((a,b)=>(b.popularity||0)-(a.popularity||0)).slice(0,30);
-    searchResults=found;homeLoaded=true;
+    searchResults=parts.flat();homeLoaded=true;
     $('count-lbl').textContent=`${found.length} matches`;
     $('grid').innerHTML=found.map(item=>{remember(item);return `<button class="search-result" data-action="detail" data-key="${keyOf(item)}">${poster(item)}<span class="info"><strong>${esc(item.title)}</strong><span class="data-note">${esc(item.date.slice(0,4)||'Year unknown')} · ${item.type==='tv'?'Series':'Movie'}</span><span class="card-tags">${tags(item)}</span><p id="offers-${keyOf(item).replace(':','-')}">Checking offers…</p></span></button>`;}).join('')||'<div class="empty">No matching titles. Try another title or spelling.</div>';
     await mapLimit(found,4,async item=>{
@@ -599,7 +601,7 @@ function showRoute(next,push=true,destination=null){
   if(scroller)scroller.scrollTop=state.scroll||0;
   if(reopen&&!reopen.dialog.open)reopen.open();
   const heading=$('v-'+next.view).querySelector('h1, .back-control');
-  if(heading&&!reopen?.dialog.open){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+  if(heading&&!reopen?.dialog.open&&!(next.view==='browse'&&($('home-search-input').value.trim()||document.activeElement===$('home-search-input')))){heading.tabIndex=-1;heading.focus({preventScroll:true});}
  });
 }
 function goBack(){
@@ -811,7 +813,7 @@ async function refreshWatchMetadata(titles){
 function renderActiveHome(){
  renderHomeDashboard();
  if($('home-search-input').value.trim()){
-  const found=visibleTitles(searchResults);$('count-lbl').textContent=`${found.length} matches`;
+  const found=visibleTitles(searchResults).sort((a,b)=>(b.popularity||0)-(a.popularity||0)).slice(0,30);$('count-lbl').textContent=`${found.length} matches`;
   $('grid').innerHTML=found.map(item=>{remember(item);return `<button class="search-result" data-action="detail" data-key="${keyOf(item)}">${poster(item)}<span class="info"><strong>${esc(item.title)}</strong><span class="data-note">${esc(item.date.slice(0,4)||'Year unknown')} · ${item.type==='tv'?'Series':'Movie'}</span><p id="offers-${keyOf(item).replace(':','-')}">${esc(searchOfferText.get(keyOf(item))||'Checking offers…')}</p></span></button>`;}).join('')||'<div class="empty">No matching titles.</div>';
  }else if(homeLoaded){$('grid').innerHTML=service==='theaters'?renderTheaterGrid(visibleTitles(results)):visibleTitles(results).map(card).join('');$('count-lbl').textContent=$('count-lbl').textContent.replace(/^\d+ titles/,visibleTitles(results).length+' titles');}
 }
@@ -1466,11 +1468,12 @@ function openFirstSetup(){
   calendarFilters.service='all';$('calendar-service').value=calendarFilters.service;homeLoaded=false;renderServices();refreshHome();
  }
  function render(){
+  $('setup-error').textContent='';
   $('setup-step').textContent='STEP '+(step+1)+' OF 3';
   $('setup-progress').innerHTML=[0,1,2].map(n=>'<span class="'+(n<=step?'active':'')+'"></span>').join('');
   $('setup-title').textContent=['Choose your streaming services','Where are you located?','Make StreamRadar yours'][step];
   if(step===0)body.innerHTML='<p>See what is available on the services you subscribe to.</p><div class="setup-services">'+choices.map(s=>'<button type="button" class="setup-service" data-setup-service="'+s.id+'" aria-pressed="'+selected.has(s.id)+'">'+(logos[s.id]?'<img alt="" src="'+logos[s.id]+'">':'<span class="setup-monogram" aria-hidden="true">'+esc(s.label.slice(0,2).toUpperCase())+'</span>')+'<span>'+esc(s.label)+'</span><span class="setup-check" aria-hidden="true">✓</span></button>').join('')+'</div>';
-  if(step===1)body.innerHTML='<p>Find nearby movie theaters and local sports broadcasts. No exact location required.</p><label class="setup-zip-label" for="setup-zip">US ZIP code</label><input id="setup-zip" inputmode="numeric" autocomplete="postal-code" maxlength="5" pattern="[0-9]{5}" placeholder="Enter ZIP code" value="'+esc(zip)+'">';
+  if(step===1)body.innerHTML='<p>Find nearby movie theaters and local sports broadcasts. No exact location required.</p><label class="setup-zip-label" for="setup-zip">US ZIP code</label><input id="setup-zip" aria-describedby="setup-error" inputmode="numeric" autocomplete="postal-code" maxlength="5" pattern="[0-9]{5}" placeholder="Enter ZIP code" value="'+esc(zip)+'">';
   if(step===2)body.innerHTML='<p>Save your watchlist, ratings and preferences with an optional account.</p><button type="button" class="account-google" data-setup-action="google" '+(google?'':'hidden')+'><svg aria-hidden="true" width="22" height="22" viewBox="0 0 48 48"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.1v5.1h6.6c3.9-3.6 6.1-8.8 6.1-14.9Z"/><path fill="#34A853" d="M24 44c5.5 0 10.2-1.8 13.6-4.9l-6.6-5.1c-1.8 1.2-4.2 2-7 2-5.3 0-9.9-3.6-11.5-8.5H5.7v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.5 27.5a12 12 0 0 1 0-7V15.2H5.7a20 20 0 0 0 0 17.6Z"/><path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.7A19.3 19.3 0 0 0 24 4 20 20 0 0 0 5.7 15.2l6.8 5.3C14.1 15.6 18.7 12 24 12Z"/></svg>Continue with Google</button><button type="button" class="setup-email" data-setup-action="email">Continue with email</button><button type="button" class="btn-main" data-setup-action="guest">Continue as guest</button>';
   $('setup-back').hidden=step===0;$('setup-next').hidden=step===2;$('setup-skip-step').hidden=step===2;
  }
@@ -1482,7 +1485,7 @@ function openFirstSetup(){
    if(action==='skip-all'){finish();return;}
    if(action==='back'){step--;render();return;}
    if(action==='next'||action==='skip-step'){
-    if(step===1){const input=$('setup-zip');if(action==='next'&&input.value.trim()&&!normalizeZip(input.value)){input.setCustomValidity('Enter a five-digit US ZIP code.');input.reportValidity();return;}zip=action==='next'?normalizeZip(input.value)||'':'';}
+    if(step===1){const input=$('setup-zip');$('setup-error').textContent='';input.removeAttribute('aria-invalid');if(action==='next'&&input.value.trim()&&!normalizeZip(input.value)){input.setAttribute('aria-invalid','true');$('setup-error').textContent='Enter a five-digit US ZIP code.';input.focus();return;}zip=action==='next'?normalizeZip(input.value)||'':'';}
     if(action==='skip-step'&&step===0)selected.clear();step++;render();return;
    }
    if(['google','email','guest'].includes(action)){
@@ -1492,7 +1495,7 @@ function openFirstSetup(){
    }
   }catch(error){$('setup-error').textContent=error.message||'Could not save setup. Please try again.';}finally{busy=false;}
  });
- dialog.addEventListener('input',e=>{if(e.target.id==='setup-zip'){zip=e.target.value;e.target.setCustomValidity('');}});
+ dialog.addEventListener('input',e=>{if(e.target.id==='setup-zip'){zip=e.target.value;e.target.removeAttribute('aria-invalid');$('setup-error').textContent='';}});
  dialog.addEventListener('cancel',e=>{e.preventDefault();try{finish();}catch{dialog.close();}});
  render();dialog.showModal();
  void googleAvailable.then(enabled=>{google=enabled;const btn=body.querySelector('[data-setup-action="google"]');if(btn)btn.hidden=!enabled;});
