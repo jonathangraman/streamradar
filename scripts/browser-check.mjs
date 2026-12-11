@@ -408,6 +408,8 @@ await dashboardPage.getByText(/movies · Christmas movies/).waitFor();
 assert.equal(await dashboardPage.locator('#kind').isDisabled(),true);
 await dashboardPage.getByRole('button',{name:'HOME',exact:true}).click();
 await dashboardPage.locator('#home-dashboard [data-action="settings"]').click();
+const homeSettings=dashboardPage.locator('[data-settings-section="home"]');
+if(!await homeSettings.evaluate(el=>el.open))await homeSettings.locator('summary').click();
 await dashboardPage.locator('[data-dashboard-section="trending"]').uncheck();
 await dashboardPage.locator('#personal-form button[type="submit"]').click();
 assert.equal(await dashboardPage.locator('#home-dashboard details[data-section="trending"]').count(),0);
