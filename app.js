@@ -2,7 +2,7 @@ import {renderSports,personalSports} from './sports.js';
 import {readPersonal,savePersonal,setActivePersonal,normalizePersonal,serviceChoices,teamChoices,personalEntries,localDay} from './personalization.js';
 import {homeSections,normalizeDashboard,loadDashboardSection} from './home-dashboard.js';
 import {PreferenceSync,normalizePreferences,writeGuestPreferences} from './preference-sync.js';
-import {buildReleasePlan,movieWindowEvents,formatDigitalQuote,showMovieJourney,releaseTimelineStages} from './release-plan.js';
+import {buildReleasePlan,movieWindowEvents,formatDigitalQuote,showMovieJourney,releaseTimelineStages,hasReleaseJourney,upcomingTheaterInRange} from './release-plan.js';
 import {filterKidsTitles,classifyTheatricalRelease,matchesTheaterFilter,theaterBrowseCompare,displayOfferGroups,seasonalCollections,featuredSeason,seasonalQueries,createRequestCache,theaterNewestFirst,validRating,eligibleCalendarSeries,mergeRemembered,setEpisodeProgress,hasNewEpisodes,filterWatchlist,resolvedEvent,movieStreamingEvents,futureMovieQuery,episodeLabelsAllowed,streamingArrival,streamingArrivalQuery,matchesOriginalSeries,matchesOriginalMovie,matchesReality,catalogBatchTarget,catalogScanLimit,scheduledVerifiedReleases,browseGenres,matchesBrowseGenre,activeVerifiedOffers,withVerifiedUSOffers,unseenTitles,matchesPickYear,rankRecommendations,pickSubscriptionOffers,upcomingPremiere,upcomingSeasonQuery,isOriginalSeries,keyOf,isEnglish,isNarrativeMovie,pickGenres,pickGenreIds,pickKeyword,matchesPick,parseRoute,normalize,escapeHTML as esc,formatDate,today,shiftedDate,activityDate,recentActivityFirst,contentLabels,calendarSeasonEpisodes,releaseMilestone,newestFirst,catalogQuery,normalizeZip,theaterURL,calendarEvent,emptyLibrary,migrateLegacy,updateLibrary,commitLibrary,createSequence,serviceDefinitions,providerIds} from './core.js';
 import {legacy} from './legacy-config.js';
 import {mountAccounts,accountState} from './accounts.js';
@@ -357,6 +357,7 @@ async function loadSeasonal(more=false){
 }
 
 function renderTheaterGrid(titles){
+ if(when==='soon'){let date='';return titles.map(item=>{const heading=item.theaterDate!==date?calendarDateHeading(item.theaterDate):'';date=item.theaterDate;return heading+card(item);}).join('');}
  const regular=titles.filter(x=>x.theaterRelease!=='limited'),limited=titles.filter(x=>x.theaterRelease==='limited');
  const heading=label=>'<h2 class="theater-group-heading">'+label+'</h2>';
  return (regular.length?heading('Theatrical releases')+regular.map(card).join(''):'')+(limited.length?heading('Limited & special releases')+limited.map(card).join(''):'');
@@ -790,31 +791,33 @@ function calendarDateHeading(date){
  const d=new Date(date+'T12:00:00Z');return '<h2 class="calendar-day"><span class="calendar-date-number">'+d.getUTCDate()+'</span><span>'+esc(d.toLocaleDateString('en-US',{weekday:'long',month:'long',timeZone:'UTC'}))+'</span>'+(date===today()?'<span class="calendar-today">Today</span>':'')+'</h2>';
 }
 function timelinePreview(item,plan){
- if(!plan||!showMovieJourney(item))return '';
- return '<button type="button" class="timeline-preview" data-action="movie-journey" data-key="'+keyOf(item)+'" aria-haspopup="dialog" aria-label="Release timeline for '+esc(item.title)+'"><span class="timeline-preview-heading"><strong>Release timeline</strong><span aria-hidden="true">›</span></span><span class="timeline-preview-stages">'+releaseTimelineStages(plan).map(s=>'<span class="timeline-preview-stage stage-'+s.id+'"><span class="timeline-stage-icon">'+journeyIcons[s.id]+'</span><span class="timeline-stage-label">'+esc(s.label)+'</span><strong>'+esc(s.date?shortReleaseDate(s.date):s.status==='Expected'?'Expected':'TBA')+'</strong>'+(s.service?'<small>'+esc(s.service)+'</small>':'')+'</span>').join('')+'</span></button>';
+ if(!hasReleaseJourney(item,plan))return '';
+ return '<button type="button" class="timeline-preview" data-action="movie-journey" data-key="'+keyOf(item)+'" aria-haspopup="dialog" aria-label="Release timeline for '+esc(item.title)+'"><span class="timeline-preview-stages">'+releaseTimelineStages(plan).map(s=>'<span class="timeline-preview-stage stage-'+s.id+'"><span class="timeline-stage-icon">'+journeyIcons[s.id]+'</span><span class="timeline-stage-label">'+esc(s.label)+'</span><strong>'+esc(s.date?shortReleaseDate(s.date):s.status==='Expected'?'Expected':'TBA')+'</strong>'+(s.service?'<small>'+esc(s.service)+'</small>':'')+'</span>').join('')+'</span></button>';
 }
 function calendarPoster(item){const art=image(item.poster,'w154');return art?'<img class="calendar-poster" src="'+art+'" alt="" loading="lazy" decoding="async">':'<span class="calendar-poster calendar-poster-fallback" aria-hidden="true">'+journeyIcons.theater+'</span>';}
 function calendarTitleCard(e){
  const plan=e.item.type==='movie'?calendarPlans.get(e.item.id)?.plan:null,serviceName=['digital','theaters'].includes(e.service)?'':serviceDefinitions.find(s=>s.id===e.service)?.label;
  const label=e.kind==='digital'?'Digital release':e.label;
+ const preview=timelinePreview(e.item,plan);
  const stages={theater:'Theaters',digital:'Digital',streaming:'Streaming',episode:'Episode',season:'Season'};
- return '<article class="calendar-entry"><div class="calendar-card-main">'+calendarPoster(e.item)+'<div class="calendar-card-copy"><div class="calendar-card-meta"><span class="calendar-stage-chip stage-'+esc(e.kind)+'">'+esc(stages[e.kind]||'Release')+'</span>'+(serviceName?'<span class="calendar-service-name">'+esc(serviceName)+'</span>':'')+'</div><button class="calendar-title text-button" data-action="calendar-detail" data-key="'+esc(e.key)+'">'+esc(e.item.title)+'</button><p>'+esc(label)+'</p></div><button type="button" class="calendar-add-button" data-action="calendar-event" data-key="'+esc(e.key)+'" aria-label="Add to calendar" title="Add to calendar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-9 3v5m-2.5-2.5h5"/></svg></button></div>'+timelinePreview(e.item,plan)+'</article>';
+ return '<article class="calendar-entry'+(preview?' has-timeline':'')+'"><div class="calendar-card-main">'+calendarPoster(e.item)+'<div class="calendar-card-copy"><div class="calendar-card-meta"><span class="calendar-stage-chip stage-'+esc(e.kind)+'">'+esc(stages[e.kind]||'Release')+'</span>'+(serviceName?'<span class="calendar-service-name">'+esc(serviceName)+'</span>':'')+'</div><button class="calendar-title text-button" data-action="calendar-detail" data-key="'+esc(e.key)+'">'+esc(e.item.title)+'</button><p>'+esc(label)+'</p></div><button type="button" class="calendar-add-button" data-action="calendar-event" data-key="'+esc(e.key)+'" aria-label="Add to calendar" title="Add to calendar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-9 3v5m-2.5-2.5h5"/></svg></button></div>'+preview+'</article>';
 }
 function timelineMovieCard({item,plan}){
- return '<article class="timeline-movie-card"><div class="timeline-movie-main">'+calendarPoster(item)+'<div><button class="calendar-title text-button" data-action="journey-movie-detail" data-key="'+keyOf(item)+'">'+esc(item.title)+'</button><p>'+esc(journeyDestination(plan))+'</p></div></div>'+timelinePreview(item,plan)+'</article>';
+ return '<article class="timeline-movie-card"><div class="timeline-movie-main">'+calendarPoster(item)+'<div><button class="calendar-title text-button" data-action="journey-movie-detail" data-key="'+keyOf(item)+'">'+esc(item.title)+'</button><p>'+esc(plan.theaterDate&&calendarFilters.service==='theaters'?'US theatrical · '+formatDate(plan.theaterDate):plan.streaming.length||plan.expected?journeyDestination(plan):'')+'</p></div></div>'+timelinePreview(item,plan)+'</article>';
 }
 function renderTimelineCalendar(){
  const saved=new Set([...library.watchlist,...Object.values(library.progress||{}).filter(p=>p.tracking).map(p=>p.item)].filter(Boolean).map(keyOf)),now=today();
  const inRange=d=>!!d&&(calendarMode==='tonight'?d===now:calendarMode==='week'?d>=now&&d<=shiftedDate(now,6):d.slice(0,7)===calendarFilters.month);
  const rows=[...calendarPlans.values()].filter(({item,plan})=>{
-  if(!showMovieJourney(item))return false;
+  if(!hasReleaseJourney(item,plan))return false;
+  if(calendarFilters.service==='theaters'&&!upcomingTheaterInRange(plan,inRange,now))return false;
   const dates=[plan.theaterDate,...plan.digitalDates,...plan.streaming.map(e=>e.date)];
   const pending=!plan.streaming.length&&plan.theaterDate>=shiftedDate(now,-42)&&plan.theaterDate<=now&&calendarMode!=='week'&&calendarMode!=='tonight'&&calendarFilters.month===now.slice(0,7);
   if(!dates.some(inRange)&&!pending)return false;
   const services=[...plan.streaming.map(e=>e.service),plan.expected?.service,plan.theaterDate?'theaters':null,plan.digitalDates.length?'digital':null].filter(Boolean);
   if(calendarMode!=='all')return saved.has(keyOf(item))||services.some(s=>personal.services.includes(s));
   return (!calendarFilters.saved||saved.has(keyOf(item)))&&(calendarFilters.service==='all'||(calendarFilters.service==='mine'?services.some(s=>personal.services.includes(s)):services.includes(calendarFilters.service)));
- }).sort((a,b)=>([a.plan.theaterDate,...a.plan.digitalDates,...a.plan.streaming.map(e=>e.date)].filter(inRange).sort()[0]||'9999').localeCompare([b.plan.theaterDate,...b.plan.digitalDates,...b.plan.streaming.map(e=>e.date)].filter(inRange).sort()[0]||'9999')||a.item.title.localeCompare(b.item.title));
+ }).sort((a,b)=>calendarFilters.service==='theaters'?a.plan.theaterDate.localeCompare(b.plan.theaterDate)||a.item.title.localeCompare(b.item.title):([a.plan.theaterDate,...a.plan.digitalDates,...a.plan.streaming.map(e=>e.date)].filter(inRange).sort()[0]||'9999').localeCompare([b.plan.theaterDate,...b.plan.digitalDates,...b.plan.streaming.map(e=>e.date)].filter(inRange).sort()[0]||'9999')||a.item.title.localeCompare(b.item.title));
  $('calendar-timelines').innerHTML=rows.length?'<div class="timeline-movie-grid">'+rows.map(timelineMovieCard).join('')+'</div>':calendarBusy?'<p class="loading">Checking movie releases…</p>':'<p class="empty">No movie timelines match these filters.</p>';
  $('calendar-count').hidden=false;$('calendar-count').textContent=rows.length+' movie timelines';
 }
@@ -974,7 +977,7 @@ function journeyDestination(plan){
 }
 function renderUndatedPlans(){
  const target=$('calendar-undated');if(!target)return;
- if(!['all','streaming','theater'].includes(calendarFilters.stage)||['tv','new-series'].includes(calendarFilters.type)){target.innerHTML='';return;}
+ if(calendarFilters.service==='theaters'||calendarFilters.stage==='theater'||!['all','streaming'].includes(calendarFilters.stage)||['tv','new-series'].includes(calendarFilters.type)){target.innerHTML='';return;}
  const saved=new Set([...library.watchlist,...library.seen,...Object.values(library.progress||{}).filter(p=>p.tracking).map(p=>p.item)].map(keyOf));
  const pending=[...calendarPlans.values()].filter(({item,plan})=>!plan.streaming.length&&plan.theaterDate&&plan.theaterDate>=shiftedDate(today(),-42)&&plan.theaterDate<=shiftedDate(today(),90)&&(!calendarFilters.saved||saved.has(keyOf(item)))&&(calendarFilters.service==='all'||calendarFilters.service==='theaters'||(calendarFilters.service==='mine'?personal.services.includes(plan.expected?.service):plan.expected?.service===calendarFilters.service))).sort((a,b)=>a.plan.theaterDate.localeCompare(b.plan.theaterDate));
  target.innerHTML=pending.length?'<h2 class="timeline-section-heading">Awaiting streaming dates</h2><div class="timeline-movie-grid">'+pending.map(timelineMovieCard).join('')+'</div>':'';
