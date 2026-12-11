@@ -585,7 +585,7 @@ assert.equal(await backPage.locator('#home-search-input').inputValue(),'Review S
 await backPage.getByRole('button',{name:'UPCOMING',exact:true}).click();
 await backPage.locator('#calendar-month').selectOption(day(7).slice(0,7));
 await backPage.locator('#calendar-type').selectOption('new-series');
-await backPage.getByRole('button',{name:'First Season Series',exact:true}).click();
+await backPage.locator('#calendar-list .calendar-entry').filter({hasText:'First Season Series'}).filter({hasText:'Season'}).getByRole('button',{name:'First Season Series',exact:true}).first().click();
 await backPage.locator('#det-inner h1').waitFor();
 await backPage.reload();
 await backPage.locator('#det-inner [data-action="back"]').click();
