@@ -6,15 +6,15 @@ import * as core from '../core.js';
 const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
 test('returning from details retains the loaded browse results and restores the scroll position',async()=>{
  const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,{scrollTop:0,querySelector:()=>null});return nodes.get(id);};
- let fetches=0,renders=0;
+ let fetches=0,renders=0,logoLoads=0;
  const context=vm.createContext({$,route:{view:'detail'},homeLoaded:true,page:6,results:[1,2,3],
   history:{},detailSequence:core.createSequence(),actorSequence:core.createSequence(),
   document:{querySelectorAll:()=>[],querySelector:selector=>$(selector.slice(1))},
-  refreshHome:()=>fetches++,renderActiveHome:()=>renders++,renderServices:()=>{}});
+  refreshHome:()=>fetches++,renderActiveHome:()=>renders++,renderServices:()=>{},loadBrowseProviderLogos:()=>{logoLoads++;return Promise.resolve();}});
  vm.runInContext(source.slice(source.indexOf('const scrollSelectors='),source.indexOf('function goBack(')),context);
  context.showRoute({view:'browse'},false,{view:'browse',navigationId:'browse',depth:0,snapshot:{scroll:450}});
  await Promise.resolve();
- assert.equal(fetches,0);assert.equal(renders,1);assert.equal(context.page,6);assert.equal($('home-scroll').scrollTop,450);
+ assert.equal(fetches,0);assert.equal(logoLoads,1);assert.equal(renders,1);assert.equal(context.page,6);assert.equal($('home-scroll').scrollTop,450);
 });
 test('an account sync refresh renders the current search instead of old catalogue cards',()=>{
  const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',value:id==='home-search-input'?'Dracula':''});return nodes.get(id);};
