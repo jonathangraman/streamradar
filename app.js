@@ -526,8 +526,7 @@ function restoreFilters(state){
  if(state.foryou){({media:pickMedia,genre:pickGenre,year:pickYear,services:pickServices}=state.foryou);pickServices=[...pickServices];}
  if(state.watchlist){
   wlTab=state.watchlist.tab;watchFilters={...state.watchlist.filters};
-  $('wl-more').addEventListener('click',()=>{watchPageLimit+=36;renderWatchlist();});
-for(const [id,field] of Object.entries(watchControls))$(id).value=watchFilters[field];
+  for(const [id,field] of Object.entries(watchControls))$(id).value=watchFilters[field];
  }
  if(state.calendar){
   ({mode:calendarMode,display:calendarDisplay,filters:calendarFilters}=state.calendar);
@@ -1375,6 +1374,7 @@ $('calendar-service').innerHTML='<option value="all">All services</option><optio
 $('calendar-service').value=calendarFilters.service;
 for(const [id,field] of Object.entries(calendarControls))$(id).addEventListener('change',event=>{if(field==='stage'){setCalendarRelease(event.target.value);return;}calendarFilters[field]=event.target.value;renderCalendar();});
 $('calendar-saved').addEventListener('change',event=>{calendarFilters.saved=event.target.checked;renderCalendar();});
+$('wl-more').addEventListener('click',()=>{watchPageLimit+=36;renderWatchlist();});
 for(const [id,field] of Object.entries(watchControls))$(id).addEventListener(field==='query'?'input':'change',event=>{watchFilters[field]=event.target.value;renderWatchlist();});
 $('wl-service').innerHTML='<option value="all">All services</option>'+serviceDefinitions.filter(s=>!['all','theaters'].includes(s.id)).map(s=>`<option value="${s.id}">${esc(s.label)}</option>`).join('');
 document.addEventListener('change',event=>{
