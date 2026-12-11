@@ -733,3 +733,39 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid #9c
 
 /* Explicit half-star selection and durable confirmation */
 .rating-control{min-width:0}.rating-display{display:flex;align-items:center;gap:2px;flex-wrap:wrap;margin:3px 0 9px}.rating-display .rating-star{width:32px;height:34px;font-size:25px;line-height:34px}.rating-display .rating-star-fill>span{width:32px}.rating-display strong{margin-left:8px;font-size:15px;color:#fbbf24}.rating-options{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;max-width:350px}.rating-choice{min-width:0;min-height:42px;padding:5px 2px;border:1px solid #48576d;border-radius:7px;background:#202b3b;color:#e8edf7;font-size:14px;font-weight:650;cursor:pointer}.rating-choice[aria-pressed=true]{background:#fbbf24;color:#151515;border-color:#ffe39b}.rating-choice:focus-visible{outline:2px solid white;outline-offset:2px}.rating-choice:hover{border-color:#fbbf24}#rating-dialog{width:min(440px,calc(100vw - 28px));max-width:calc(100vw - 28px);padding:18px;background:#161e2a;color:#f3f5fa;border:1px solid #45546b;border-radius:16px}#rating-dialog::backdrop{background:#0009}#rating-dialog-title{overflow-wrap:anywhere;font-size:20px}#rating-dialog-status{color:#b7e8ce;font-size:14px;line-height:1.5;margin:12px 0}#rating-dialog .rating-done{width:100%;min-height:44px}.wl-rating-button{min-height:40px}.toast{overflow-wrap:anywhere}
+
+/* Mobile usability: size interactive controls, not poster tiles. */
+:root{--touch-min:44px;--secondary-copy:12px}
+.bnav-btn{font-size:11px;min-height:54px;letter-spacing:0;line-height:1.2}
+@media(max-width:380px){.bnav-btn{font-size:9px}.bnav-btn[data-action=watchlist],.bnav-btn[data-action=upcoming]{letter-spacing:-.025em}}
+#v-home .icon-button,#v-browse .icon-button,.wl-hdr .icon-button,.calendar-toolbar .icon-button,.journey-dialog-top .icon-button{min-width:var(--touch-min);min-height:var(--touch-min)}
+#browse-controls .svc,.quick-pill,.browse-filter-toggle,.browse-kind-pills button,.sports-quick-actions .svc,.sports-quick-actions .quick-pill,.sports-zip-controls button,.actor-quick button,.actor-more,.back-control,.summary-more summary,.dashboard-see-all,.dashboard-heading .text-button,.calendar-view-switch button,.personal-mode .svc,.calendar-filter-footer .text-button,.wl-rating-button,.wl-seen-button,.rating-choice,.pick-service-panel summary,.account-auth .account-actions .text-button{min-height:var(--touch-min)}
+.actor-quick button,.rating-choice,.calendar-filter-footer .text-button{min-width:var(--touch-min)}
+.summary-more summary,.pick-service-panel summary{line-height:1.4;padding:12px 0}
+.actor-appearance,.browse-visibility .watched-toggle,.personal-default,.follow-series{min-height:var(--touch-min)}
+#browse-controls #browse-advanced select,.calendar-filter-grid select,.calendar-month-picker select,.watchlist-controls select,.watchlist-controls input[type=search],.actor-filters select,.actor-filters input,.sports-panel .filter-row select,#settings-zip{min-height:var(--touch-min)}
+.calendar-card-main,.calendar-entry.has-timeline .calendar-card-main{grid-template-columns:52px minmax(0,1fr) 44px}
+.calendar-add-button{width:44px;height:44px;flex:none}
+.calendar-entry .calendar-title,.timeline-movie-main .calendar-title{min-height:44px;display:inline-flex;align-items:center}
+.timeline-movie-main>div{flex:1;min-width:0}
+.rating-options{max-width:350px;grid-template-columns:repeat(5,minmax(0,1fr))}
+#rating-dialog{box-sizing:border-box;max-height:calc(100dvh - 28px);overflow:auto;overscroll-behavior:contain}
+#rating-dialog .rating-choice{min-width:0}
+.card-date,.dashboard-item small,.calendar-service-name,.calendar-stage-chip,.timeline-stage-label,.timeline-preview-stage small,.wl-provider,.wl-progress,.wl-next,.actor-credit small,.actor-role,.actor-upcoming,.settings-section>summary small,.filter-row label,.browse-visibility .watched-toggle,.calendar-controls .data-note{font-size:var(--secondary-copy)}
+.timeline-preview-stage:not(:last-child):after{content:none}
+.timeline-preview-stages{position:relative;isolation:isolate}
+.timeline-preview-stages:before{content:'';position:absolute;top:12px;left:16.666%;right:16.666%;height:1px;background:#50647c;z-index:-1}
+.timeline-stage-icon{background:#243448}
+#home-dashboard,.dashboard-section,.dashboard-body,.dashboard-heading,.dashboard-section summary,.dashboard-section summary>span:first-child{min-width:0;max-width:100%}
+.dashboard-section summary{gap:6px;overflow-wrap:anywhere}
+.dashboard-section summary>span:first-child{flex:1}
+.dashboard-section summary strong{min-width:0}
+.dashboard-chevron{width:16px;text-align:center;transform-origin:center}
+.dashboard-section[open] .dashboard-chevron{transform:none}
+.dashboard-section[open] .dashboard-chevron:before{content:'⌄'}
+.dashboard-section[open] .dashboard-chevron{font-size:0}
+.dashboard-section[open] .dashboard-chevron:before{font-size:18px}
+.dashboard-rail{min-width:0;max-width:100%}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #9cc9ff;outline-offset:2px}
+@media(max-width:600px){input:not([type=checkbox]):not([type=radio]),textarea,select{font-size:16px!important}.rating-options{gap:4px}.rating-choice{min-width:0}.calendar-stage-chip{font-size:11px}.calendar-title{overflow-wrap:anywhere}.calendar-card-main,.calendar-entry.has-timeline .calendar-card-main{grid-template-columns:48px minmax(0,1fr) 44px;gap:8px}}
+@media(max-width:360px){.browse-kind-row{flex-wrap:wrap}.browse-kind-pills{flex:1 1 160px}.browse-filter-toggle{flex:0 0 auto}.sports-league-pills .quick-pill{flex:1 1 auto}.timeline-stage-label,.timeline-preview-stage small{font-size:11px}}
