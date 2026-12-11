@@ -66,6 +66,7 @@ await setupPage.locator('#first-setup[open]').waitFor();
 await setupPage.locator('[data-setup-service="netflix"]').click();
 await setupPage.locator('#setup-next').click();
 await setupPage.locator('#setup-zip').fill('123');await setupPage.locator('#setup-next').click();
+await setupPage.locator('#setup-error').getByText('Enter a five-digit US ZIP code.',{exact:true}).waitFor();assert.equal(await setupPage.locator('#setup-zip').getAttribute('aria-invalid'),'true');
 assert.equal(await setupPage.locator('#setup-zip').isVisible(),true);
 await setupPage.locator('#setup-zip').fill('75024');await setupPage.locator('#setup-next').click();
 await setupPage.locator('[data-setup-action="guest"]').click();
@@ -565,7 +566,7 @@ console.log('PASS: movie timelines view, direct Upcoming modal, rental and respo
 
 const backPage=await context.newPage();
 await backPage.goto(base+'/#browse');
-await backPage.locator('#home-search-input').fill('Review Series');
+await backPage.locator('#home-search-input').fill('Review');await backPage.locator('#home-search-input').fill('Review Series');
 await backPage.locator('#grid .search-result').filter({hasText:'Review Series'}).click();
 await backPage.locator('#det-inner h1').waitFor();
 await backPage.locator('.cast-card').filter({hasText:'Test Actor'}).click();
