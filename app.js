@@ -443,6 +443,8 @@ async function search(q){
 // Preferences are local for guests and owner-scoped for signed-in accounts.
 function openPersonalSettings(){
  const dialog=$('personal-settings'),form=$('personal-form');
+ const originalZip=normalizeZip(readJSON('sr_sports_zip',null)??readJSON('sr_theater_zip',''));$('settings-zip').value=originalZip||'';
+ const sections=[...dialog.querySelectorAll('[data-settings-section]')];let lastSection='streaming';try{lastSection=localStorage.getItem('sr_settings_section')||lastSection;}catch{}if(route.view==='sports')lastSection='sports';sections.forEach(d=>{d.open=d.dataset.settingsSection===lastSection;d.ontoggle=()=>{if(d.open){try{localStorage.setItem('sr_settings_section',d.dataset.settingsSection);}catch{}}};});
  let draft=structuredClone(personal);const draftEpoch=accountState.epoch;
  $('dashboard-options').innerHTML=homeSections.map(s=>'<label><input type="checkbox" data-dashboard-section="'+s.id+'" '+(dashboardSections.includes(s.id)?'checked':'')+'> '+esc(s.label)+'</label>').join('');
  $('personal-sync-status').textContent=accountState.user?preferenceStatus:'Preferences are saved on this device.';
@@ -450,11 +452,14 @@ function openPersonalSettings(){
   $('favorite-options').innerHTML=teamChoices.filter(t=>t.league===league&&t.name.toLowerCase().includes(q)).map(t=>`<label><input type="checkbox" data-team="${esc(t.id)}" ${draft.favorites.includes(t.id)?'checked':''}> ${esc(t.name)}</label>`).join('')||'<p>No matching teams.</p>';
   $('favorite-count').textContent=draft.favorites.length+' favorite teams';
  };
- $('personal-services').innerHTML=Object.entries(serviceChoices).map(([id,label])=>`<label><input type="checkbox" data-personal-service="${id}" ${draft.services.includes(id)?'checked':''}> ${esc(label)}</label>`).join('');
+ const entertainment=new Set(serviceDefinitions.filter(s=>!['all','theaters'].includes(s.id)).map(s=>s.id));
+ const serviceTile=([id,label])=>`<label class="settings-service-tile"><input type="checkbox" data-personal-service="${id}" ${draft.services.includes(id)?'checked':''}><span class="settings-provider-logo">${browseProviderLogos?.[id]?'<img alt="" src="'+browseProviderLogos[id]+'">':esc(label.slice(0,2).toUpperCase())}</span><span>${esc(label)}</span></label>`;
+ $('personal-services').innerHTML=Object.entries(serviceChoices).filter(([id])=>entertainment.has(id)).map(serviceTile).join('');
+ $('personal-sports-services').innerHTML=Object.entries(serviceChoices).filter(([id])=>!entertainment.has(id)).map(serviceTile).join('');
  $('personal-only').checked=draft.only;$('favorite-league').value='NFL';$('favorite-search').value='';renderTeams();
  $('favorite-league').onchange=renderTeams;$('favorite-search').oninput=renderTeams;
  form.onchange=e=>{const t=e.target,id=t.dataset.personalService,team=t.dataset.team;if(id)draft.services=t.checked?[...new Set([...draft.services,id])]:draft.services.filter(x=>x!==id);if(team){draft.favorites=t.checked?[...new Set([...draft.favorites,team])]:draft.favorites.filter(x=>x!==team);$('favorite-count').textContent=draft.favorites.length+' favorite teams';}};
- form.onsubmit=e=>{e.preventDefault();try{if(draftEpoch!==accountState.epoch)throw Error('Account changed. Reopen Settings.');draft.only=$('personal-only').checked;const nextPersonal=normalizePersonal(draft);dashboardSections=normalizeDashboard([...$('dashboard-options').querySelectorAll('input:checked')].map(x=>x.dataset.dashboardSection));personal=accountState.user?nextPersonal:savePersonal(nextPersonal);setActivePersonal(accountState.user?personal:null);service=defaultService();network='all';pickServices=catalogPersonal();persistPreferences();calendarFilters.service='all';$('calendar-service').value=calendarFilters.service;personalGames=null;personalGamesRun++;personalGamesPending=false;homeLoaded=false;dialog.close();renderServices();if(route.view==='home'||route.view==='browse')refreshHome();else if(route.view==='sports')void renderSports($('sports-list'),route.provider||'all',null,captureView().sports,showHistoryDialog);else if(route.view==='calendar')renderCalendar();else if(route.view==='foryou')renderForYou();toast('Preferences saved.');}catch(err){toast(err.message||'Could not save preferences.');}};
+ form.onsubmit=e=>{e.preventDefault();try{if(draftEpoch!==accountState.epoch)throw Error('Account changed. Reopen Settings.');const zipText=$('settings-zip').value.trim(),zip=normalizeZip(zipText);if(zipText&&!zip)throw Error('Enter a valid five-digit US ZIP code.');if(zipText!==originalZip){localStorage.setItem('sr_theater_zip',JSON.stringify(zip||''));localStorage.setItem('sr_sports_zip',JSON.stringify(zip||''));theaterZip=zip||'';renderTheaterPanels();}draft.only=$('personal-only').checked;const nextPersonal=normalizePersonal(draft);dashboardSections=normalizeDashboard([...$('dashboard-options').querySelectorAll('input:checked')].map(x=>x.dataset.dashboardSection));personal=accountState.user?nextPersonal:savePersonal(nextPersonal);setActivePersonal(accountState.user?personal:null);service=defaultService();network='all';pickServices=catalogPersonal();persistPreferences();calendarFilters.service='all';$('calendar-service').value=calendarFilters.service;personalGames=null;personalGamesRun++;personalGamesPending=false;homeLoaded=false;dialog.close();renderServices();if(route.view==='home'||route.view==='browse')refreshHome();else if(route.view==='sports')void renderSports($('sports-list'),route.provider||'all',null,captureView().sports,showHistoryDialog);else if(route.view==='calendar')renderCalendar();else if(route.view==='foryou')renderForYou();toast('Preferences saved.');}catch(err){toast(err.message||'Could not save preferences.');}};
  showHistoryDialog(dialog,()=>dialog.showModal());
 }
 
@@ -621,12 +626,12 @@ function theaterPanelHTML(scope,editing=false){
     '<form class="zip-form" data-zip-form="'+scope+'"><label for="'+scope+'-zip">US ZIP code</label><div class="zip-controls"><input id="'+scope+'-zip" name="zip" type="text" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{5}" maxlength="5" required placeholder="Enter ZIP code" value="'+theaterZip+'"><button class="btn-ico" type="submit">Save ZIP</button></div></form>':
     '<p>Theaters near <strong>'+theaterZip+'</strong> <button class="text-button" data-action="change-zip">Change ZIP</button></p><a class="showtime-link" href="'+theaterURL(theaterZip)+'" target="_blank" rel="noopener noreferrer">Find nearby theaters & showtimes ↗</a>');
 }
-function renderTheaterPanels(){document.querySelectorAll('[data-theater-scope]').forEach(panel=>{panel.innerHTML=theaterPanelHTML(panel.dataset.theaterScope);});}
+function renderTheaterPanels(){theaterZip=normalizeZip(readJSON('sr_theater_zip',''));document.querySelectorAll('[data-theater-scope]').forEach(panel=>{panel.innerHTML=theaterPanelHTML(panel.dataset.theaterScope);});}
 document.addEventListener('submit',event=>{
   const form=event.target.closest('[data-zip-form]');if(!form)return;event.preventDefault();
   const input=form.elements.zip,zip=normalizeZip(input.value);
   if(!zip){input.setCustomValidity('Enter a valid five-digit US ZIP code.');input.reportValidity();return;}
-  try{localStorage.setItem('sr_theater_zip',JSON.stringify(zip));theaterZip=zip;renderTheaterPanels();
+  try{localStorage.setItem('sr_theater_zip',JSON.stringify(zip));localStorage.setItem('sr_sports_zip',JSON.stringify(zip));theaterZip=zip;renderTheaterPanels();
     document.querySelector('[data-theater-scope="'+form.dataset.zipForm+'"] .showtime-link')?.focus();toast('ZIP code saved.');
   }catch{toast('Could not save your ZIP code. Please check browser storage and try again.');}
 });

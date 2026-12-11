@@ -188,7 +188,7 @@ export async function renderSports(target,provider='all',gameId=null,state=null,
   localOnly.disabled=market===null&&!nflCoverage&&!nhlMarket&&!mlbMarket;if(run===1&&state?.localOnly&&!localOnly.disabled)localOnly.checked=true;zipStatus.textContent=localOnly.disabled?'Local coverage unavailable':'';refresh();
  };
  showZip();
- const saveZip=zip=>{try{localStorage.setItem(sportsZipKey,JSON.stringify(zip));zipInput.value=zip;updateZipLabel();showZip();}catch{zipStatus.textContent='Could not save ZIP';}};
+ const saveZip=zip=>{try{localStorage.setItem(sportsZipKey,JSON.stringify(zip));localStorage.setItem('sr_theater_zip',JSON.stringify(zip));zipInput.value=zip;updateZipLabel();showZip();}catch{zipStatus.textContent='Could not save ZIP';}};
  zipForm.addEventListener('submit',ev=>{ev.preventDefault();const zip=zipInput.value.trim();if(zip&&!/^\d{5}$/.test(zip)){zipInput.setCustomValidity('Enter a five-digit US ZIP code');zipInput.reportValidity();return;}saveZip(zip);});
  zipInput.addEventListener('input',()=>{zipInput.setCustomValidity('');zipStatus.textContent='';});
  zipForm.querySelector('[data-clear-zip]').addEventListener('click',()=>{zipInput.setCustomValidity('');saveZip('');});

@@ -14,14 +14,15 @@ async function lookup(fetcher,req=request){
  process.env.TMDB_READ_TOKEN='test';global.fetch=fetcher;
  try{const res=response();await handler(req,res);return res;}finally{global.fetch=original;if(token===undefined)delete process.env.TMDB_READ_TOKEN;else process.env.TMDB_READ_TOKEN=token;}
 }
-test('title details place the trailer beside calendar and keep it available for released titles',()=>{
+test('title details retain trailer and omit individual calendar downloads',()=>{
  const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
  const link=source.slice(source.indexOf('function trailerLink('),source.indexOf('function card('));
  const actions=source.slice(source.indexOf('function renderDetailActions('),source.indexOf('async function loadDetail('));
  const target={};
  const context=vm.createContext({showMovieJourney,resolvedEvent,formatDate,URLSearchParams,$:id=>id==='detail-actions'?target:null,keyOf:()=> 'movie:161',library:{watchlist:[]},esc:x=>String(x).replaceAll('&','&amp;'),recommending:false,ratingControl:()=>'',today:()=> '2026-01-01',detailItem:{id:161,type:'movie',title:"Ocean's Eleven",date:'2026-12-07'}});
  vm.runInContext(link+actions,context);context.renderDetailActions();
- assert.match(target.innerHTML,/<div class="trailer-calendar-actions">.*<button[^>]+data-action="calendar"[^>]*>Add to calendar<\/button><a/);
+ assert.doesNotMatch(target.innerHTML,/data-action="calendar"/);
+ assert.match(target.innerHTML,/<div class="trailer-calendar-actions">.*<a/);
  assert.match(target.innerHTML,/href="\/api\/trailer\?type=movie&amp;id=161/);
  assert.match(target.innerHTML,/target="_blank" rel="noopener noreferrer"/);
  context.detailItem.date='2001-12-07';context.renderDetailActions();

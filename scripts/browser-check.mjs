@@ -120,7 +120,7 @@ await page.getByRole('button',{name:'HOME',exact:true}).click();await page.locat
 assert.match(await page.locator('#grid').innerText(),/Dracula/);
 // Import a valid backup through the real file-input listener.
 await page.getByRole('button',{name:'WATCHLIST',exact:true}).click();
-await page.locator('#v-watchlist [data-action="settings"]').click();await page.locator('#personal-settings').waitFor({state:'visible'});await page.locator('#import-backup').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:2,watchlist:[{id:2,type:'movie',title:'Imported movie',original_language:'en',date:'2020-01-01'}],seen:[],ratings:{},recs:[],dismissed:[]}))});
+await page.locator('#v-watchlist [data-action="settings"]').click();await page.locator('#personal-settings').waitFor({state:'visible'});await page.locator('[data-settings-section="account"] summary').click();await page.locator('#import-backup').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:2,watchlist:[{id:2,type:'movie',title:'Imported movie',original_language:'en',date:'2020-01-01'}],seen:[],ratings:{},recs:[],dismissed:[]}))});
 await page.getByText('Backup merged with your library.',{exact:true}).waitFor();await page.locator('[data-action="close-settings"]').click();
 await page.locator('#wl-search').fill('');await page.locator('#wl-type').selectOption('all');assert.equal(await page.locator('#wl-grid .card').count(),2);
 await page.getByRole('button',{name:'UPCOMING',exact:true}).click();
@@ -186,9 +186,11 @@ await page.getByRole('button',{name:'HOME',exact:true}).click();
 await page.setViewportSize({width:320,height:640});
 await page.locator('#v-home .hdr [data-action="settings"]').click();
 await page.locator('#personal-settings').waitFor({state:'visible'});
+if(!await page.locator('[data-settings-section="streaming"]').evaluate(e=>e.open))await page.locator('[data-settings-section="streaming"] summary').click();
 await page.locator('[data-personal-service="prime"]').check();
 await page.locator('[data-personal-service="paramount"]').check();
 await page.locator('#personal-only').check();
+if(!await page.locator('[data-settings-section="sports"]').evaluate(e=>e.open))await page.locator('[data-settings-section="sports"] summary').click();
 await page.locator('#favorite-league').selectOption('NHL');
 await page.locator('#favorite-search').fill('Dallas');
 await page.getByLabel('Dallas Stars',{exact:true}).check();
