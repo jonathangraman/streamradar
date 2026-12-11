@@ -1,6 +1,6 @@
 // Deterministic browser regression checks. Start npm start first, then run
 // npm run test:browser (install Chromium once with npx playwright install chromium).
-import {chromium} from 'playwright';
+import {chromium,webkit,firefox} from 'playwright';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {tmpdir} from 'node:os';
@@ -20,8 +20,8 @@ const batchShow={...show,id:43,name:'Full Season Series',title:'Full Season Seri
 const newShow={...show,id:46,name:'First Season Series',title:'First Season Series',first_air_date:day(7),seasons:[{season_number:1,air_date:day(7),episode_count:2}],last_episode_to_air:null,next_episode_to_air:{season_number:1,episode_number:1,air_date:day(7),name:'Pilot'}};
 const pageTwoShow={...newShow,id:47,name:'Second Page Premiere',title:'Second Page Premiere'};
 const dates=id=>({results:[{iso_3166_1:'US',release_dates:[{type:3,release_date:'2025-01-01',note:''},{type:4,release_date:id===2?day(14):day(-10),note:'Paramount+'}]}]});
-const browser=await chromium.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{}),args:['--no-sandbox','--disable-gpu','--disable-dev-shm-usage']});
-const context=await browser.newContext({viewport:{width:412,height:915},serviceWorkers:'block'}),errors=[];
+const engine=process.env.BROWSER_ENGINE||'chromium';const browserType={chromium,webkit,firefox}[engine];if(!browserType)throw Error('Unknown browser '+engine);const browser=await browserType.launch({headless:true,...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{}),...(engine==='chromium'?{args:['--no-sandbox','--disable-gpu','--disable-dev-shm-usage']}: {})});
+const context=await browser.newContext({viewport:{width:412,height:915},hasTouch:process.env.MOBILE_TOUCH==='1',...(engine!=='firefox'&&process.env.MOBILE_TOUCH==='1'?{isMobile:true}:{}),serviceWorkers:'block'}),errors=[];
 context.on('page',page=>page.on('pageerror',e=>errors.push(e.message)));
 await context.route('**/api/tmdb?*',async route=>{
  const q=new URL(route.request().url()).searchParams,path=q.get('path');let data={results:[]};

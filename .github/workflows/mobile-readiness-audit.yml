@@ -1,0 +1,41 @@
+name: Mobile production readiness audit
+on:
+  push:
+    branches: [audit/mobile-production-readiness]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit, firefox]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BROWSER_ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Full functional regression
+        run: node scripts/browser-check.mjs
+      - name: Responsive diagnostics
+        if: always()
+        run: node scripts/mobile-readiness-audit.mjs
+      - name: Touch emulation regression
+        if: matrix.engine != 'firefox' && always()
+        run: MOBILE_TOUCH=1 node scripts/browser-check.mjs
+      - name: Save screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-audit-${{ matrix.engine }}
+          path: /tmp/audit-*.png
+          if-no-files-found: warn
