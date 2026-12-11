@@ -9,7 +9,7 @@ const limit=source.slice(source.indexOf('async function mapLimit('),source.index
 function harness(options={}){
  const nodes=new Map(),calls=[];const $=id=>{if(!nodes.has(id))nodes.set(id,{});return nodes.get(id);};
  const context=vm.createContext({...core,AbortController,DOMException,catalogController:null,deferredBrowse:null,homeLoaded:false,URLSearchParams,Promise,Map,Set,Number,Error,$,type:'tv',service:'prime',region:'US',kind:'tv',genre:'all',when:'now',network:'all',scope:'originals',reality:'exclude',page:1,totalPages:1,results:[],loading:false,searchController:null,sequence:core.createSequence(),...options,
-  activeVerifiedOffers:()=>[],scheduledVerifiedReleases:()=>[],visibleTitles:x=>x.filter(item=>!options.seen?.has(core.keyOf(item))),card:x=>x.title,errorHTML:x=>'ERROR: '+x,enrichLabels:()=>{},
+  activeVerifiedOffers:()=>[],scheduledVerifiedReleases:()=>[],visibleTitles:x=>x.filter(item=>!options.seen?.has(core.keyOf(item))),card:x=>x.title,calendarDateHeading:date=>date,errorHTML:x=>'ERROR: '+x,enrichLabels:()=>{},
   api:async path=>{
    calls.push(path);
    if(options.api)return options.api(path);

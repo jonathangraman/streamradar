@@ -55,3 +55,11 @@ export function releaseTimelineStages(plan={},now=today()){
   {id:'streaming',label:'Streaming',date:stream?.date||null,service:stream?.serviceName||plan.expected?.serviceName||'',status:streaming.length?(streaming.some(x=>x.date>=now)?'Scheduled':'Date listed'):plan.expected?'Expected':'Unannounced'}
  ];
 }
+
+// A direct subscription premiere with no theatrical or rental milestone does not need a journey.
+export function hasReleaseJourney(item,plan,now=today()){
+ return !!plan&&showMovieJourney(item,now)&&!!(plan.theaterDate||plan.digitalDates?.length);
+}
+export function upcomingTheaterInRange(plan,inRange,now=today()){
+ return !!plan?.theaterDate&&plan.theaterDate>now&&inRange(plan.theaterDate);
+}

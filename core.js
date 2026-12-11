@@ -253,8 +253,8 @@ export function matchesTheaterFilter(item,filter='popular'){
  return filter==='theatrical'||Number(item.popularity||0)>=5||Number(item.vote_count||0)>=25;
 }
 export function theaterBrowseCompare(a,b,order='popular',when='now'){
- const group=Number(a.theaterRelease==='limited')-Number(b.theaterRelease==='limited');if(group)return group;
  if(when==='soon')return (a.theaterDate||'').localeCompare(b.theaterDate||'')||(b.popularity||0)-(a.popularity||0);
+ const group=Number(a.theaterRelease==='limited')-Number(b.theaterRelease==='limited');if(group)return group;
  return order==='newest'?theaterNewestFirst(a,b):(b.popularity||0)-(a.popularity||0)||theaterNewestFirst(a,b);
 }
 export function theaterNewestFirst(a,b){return (b.theaterDate||'').localeCompare(a.theaterDate||'')||(b.popularity||0)-(a.popularity||0)||newestFirst(a,b);}
