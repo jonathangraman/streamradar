@@ -780,36 +780,44 @@ async function loadActor(id,state){
 }
 
 let metadataEpoch=accountState.epoch;
-let watchFilters={query:'',type:'all',service:'all',status:'all',sort:'added'},watchMetadata=new Map();
+let watchFilters={query:'',type:'all',service:'all',status:'all',sort:'added'},watchMetadata=new Map(),watchPageLimit=36,watchViewSignature='',watchMetadataRun=null;
 function watchlistTitles(){return wlTab==='tracking'?Object.values(library.progress||{}).filter(p=>p.tracking).map(p=>p.item):library[wlTab]||[];}
 function renderWatchlist(){
  document.querySelectorAll('[data-action="wl-tab"]').forEach(b=>{b.classList.toggle('on',b.dataset.tab===wlTab);b.setAttribute('aria-pressed',b.dataset.tab===wlTab);});
  const titles=watchlistTitles().map(x=>{const meta=watchMetadata.get(keyOf(x));return {...x,...(meta?._checkedAt&&Date.now()-meta._checkedAt<300000?meta:{})};});
  const filtered=filterWatchlist(titles,library,watchFilters);
+ const signature=JSON.stringify([accountState.epoch,wlTab,watchFilters]);if(signature!==watchViewSignature){watchViewSignature=signature;watchPageLimit=36;}
+ const displayed=filtered.slice(0,watchPageLimit);$('wl-more').hidden=filtered.length<=displayed.length;
  $('wl-count').textContent=`${filtered.length} of ${titles.length} titles`;
- $('wl-grid').innerHTML=filtered.map(item=>{
+ $('wl-grid').innerHTML=displayed.map(item=>{
   const progress=library.progress?.[keyOf(item)];
   const rating=library.ratings[keyOf(item)]||0,watched=Object.values(progress?.episodes||{}).filter(Boolean).length,next=item.next_episode_to_air;
   const providers=(item.subscriptionServices||[]).map(id=>serviceDefinitions.find(s=>s.id===id)?.label).filter(Boolean);
   const stars=[1,2,3,4,5].map(n=>'<span class="wl-star"><span>★</span><span class="wl-star-fill" style="width:'+Math.max(0,Math.min(1,rating-n+1))*100+'%">★</span></span>').join('');
   return `<div class="wl-card-wrap">${card(item)}<div class="wl-card-extra">${providers.length?'<div class="wl-provider">'+providers.map(name=>esc(name)).join(' · ')+'</div>':''}${progress?.tracking?'<p class="wl-progress">'+watched+' episodes watched</p>':''}${next?.air_date>=today()?'<p class="wl-next">Next: '+esc(formatDate(next.air_date))+'</p>':hasNewEpisodes(item,library)?'<p class="wl-next">New episodes</p>':''}<button class="wl-rating-button" data-action="open-rating" data-key="${keyOf(item)}" aria-label="Rate ${esc(item.title)}"><span class="wl-stars" aria-hidden="true">${stars}</span><span>${rating?rating+'/5':'Rate'}</span></button><button class="wl-seen-button" data-action="${wlTab==='seen'?'remove-seen':'seen'}" data-key="${keyOf(item)}"><svg class="filter-icon green" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>${wlTab==='seen'?'Remove':'Seen It'}</button></div></div>`;
  }).join('')||'<div class="empty">No titles match. Try another filter or search for a title to save.</div>';
- void refreshWatchMetadata(titles);
+ const requiresMetadata=watchFilters.service!=='all'||['available','new'].includes(watchFilters.status)||watchFilters.sort==='release';
+ const candidates=requiresMetadata?titles.filter(x=>(!watchFilters.query||x.title.toLowerCase().includes(watchFilters.query.toLowerCase()))&&(watchFilters.type==='all'||x.type===watchFilters.type)):displayed;
+ void refreshWatchMetadata(candidates);
 }
 async function refreshWatchMetadata(titles){
- const epoch=accountState.epoch,missing=titles.filter(x=>{const meta=watchMetadata.get(keyOf(x));return !meta||(!meta._pending&&Date.now()-(meta._checkedAt||0)>300000);});
- if(!missing.length)return;$('wl-status').textContent='Checking availability…';
- await mapLimit(missing,4,async item=>{if(accountState.epoch!==epoch)return;
-  // Mark in-flight entries so typing a search does not duplicate requests.
-  watchMetadata.set(keyOf(item),{_pending:true});
-  try{const [d,offers]=await Promise.all([api(`/${item.type}/${item.id}?append_to_response=keywords`),api(`/${item.type}/${item.id}/watch/providers`)]);if(accountState.epoch!==epoch)return;
-   const us=withVerifiedUSOffers(item,offers.results?.US||{}),subscriptionServices=serviceDefinitions.filter(s=>!['all','theaters'].includes(s.id)&&pickSubscriptionOffers(us,[s.id]).length).map(s=>s.id);
-   watchMetadata.set(keyOf(item),{...normalize(d,item.type),subscriptionServices,_checkedAt:Date.now()});
-  }catch{if(accountState.epoch===epoch)watchMetadata.set(keyOf(item),{availabilityUnknown:true,_checkedAt:Date.now()});}
- });
- if(accountState.epoch!==epoch)return;
- $('wl-status').textContent='';if(route.view==='watchlist')renderWatchlist();
+ const epoch=accountState.epoch;
+ if(watchMetadataRun?.epoch===epoch)return;
+ const missing=titles.filter(x=>{const meta=watchMetadata.get(keyOf(x));return !meta||Date.now()-(meta._checkedAt||0)>300000;});
+ if(!missing.length)return;
+ const run={epoch};watchMetadataRun=run;$('wl-status').textContent='Checking availability…';
+ try{
+  await mapLimit(missing,4,async item=>{
+   if(accountState.epoch!==epoch||route.view!=='watchlist')return;
+   const key=keyOf(item);
+   try{const [d,offers]=await Promise.all([api(`/${item.type}/${item.id}?append_to_response=keywords`),api(`/${item.type}/${item.id}/watch/providers`)]);if(accountState.epoch!==epoch)return;
+    const us=withVerifiedUSOffers(item,offers.results?.US||{}),subscriptionServices=serviceDefinitions.filter(s=>!['all','theaters'].includes(s.id)&&pickSubscriptionOffers(us,[s.id]).length).map(s=>s.id);
+    watchMetadata.set(key,{...normalize(d,item.type),subscriptionServices,_checkedAt:Date.now()});
+   }catch{if(accountState.epoch===epoch)watchMetadata.set(key,{availabilityUnknown:true,_checkedAt:Date.now()});}
+  });
+ }finally{if(watchMetadataRun===run){watchMetadataRun=null;if(accountState.epoch===epoch){$('wl-status').textContent='';if(route.view==='watchlist')renderWatchlist();}}}
 }
+
 function renderActiveHome(){
  renderHomeDashboard();
  if($('home-search-input').value.trim()){
@@ -1366,6 +1374,7 @@ $('calendar-service').innerHTML='<option value="all">All services</option><optio
 $('calendar-service').value=calendarFilters.service;
 for(const [id,field] of Object.entries(calendarControls))$(id).addEventListener('change',event=>{if(field==='stage'){setCalendarRelease(event.target.value);return;}calendarFilters[field]=event.target.value;renderCalendar();});
 $('calendar-saved').addEventListener('change',event=>{calendarFilters.saved=event.target.checked;renderCalendar();});
+$('wl-more').addEventListener('click',()=>{watchPageLimit+=36;renderWatchlist();});
 for(const [id,field] of Object.entries(watchControls))$(id).addEventListener(field==='query'?'input':'change',event=>{watchFilters[field]=event.target.value;renderWatchlist();});
 $('wl-service').innerHTML='<option value="all">All services</option>'+serviceDefinitions.filter(s=>!['all','theaters'].includes(s.id)).map(s=>`<option value="${s.id}">${esc(s.label)}</option>`).join('');
 document.addEventListener('change',event=>{
