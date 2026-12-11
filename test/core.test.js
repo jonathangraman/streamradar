@@ -118,6 +118,14 @@ test('service worker falls back on 404 and never caches API/personal responses',
  }
 });
 
+test('versioned worker serves cached shell assets without a network fetch but revalidates navigation',async()=>{
+ const events={},stored=new Map([['/app.js',new Response('cached script')]]);let result,fetches=0;
+ const context={URL,Response,self:{location:{origin:'https://example.test'},addEventListener:(n,fn)=>events[n]=fn},caches:{open:async()=>({match:async k=>stored.get(k),put:async()=>{}})},fetch:async()=>{fetches++;return new Response('fresh');}};
+ const worker=readFileSync(new URL('../sw.js',import.meta.url),'utf8').replace("const CACHE='streamradar-shell-build-dev'","const CACHE='streamradar-shell-release-test'");
+ vm.runInNewContext(worker,context);
+ events.fetch({request:{url:'https://example.test/app.js',method:'GET',mode:'cors'},respondWith:p=>result=p});assert.equal(await (await result).text(),'cached script');assert.equal(fetches,0);
+ events.fetch({request:{url:'https://example.test/',method:'GET',mode:'navigate'},respondWith:p=>result=p});assert.equal(await (await result).text(),'fresh');assert.equal(fetches,1);
+});
 import {isOriginalSeries,isOriginalMovie,originalsOnlyServices,originalNetworks} from '../core.js';
 test('original series filter keeps service networks and excludes broadcast catalogs on every page',()=>{
  for(const service of originalsOnlyServices){
