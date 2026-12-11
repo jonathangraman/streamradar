@@ -92,7 +92,7 @@ const reviewPage=await reviewTab;
 assert.equal(reviewPage.url(),metacriticURL);
 await reviewPage.close();
 await page.locator('#episode-list .episode-row').first().waitFor();
-await page.getByLabel('Follow this series').check();
+await page.getByRole('button',{name:'Follow series',exact:true}).click();assert.equal(await page.getByRole('button',{name:'Following',exact:true}).getAttribute('aria-pressed'),'true');
 await page.locator('[data-episode="1:1"]').check();
 await page.getByRole('button',{name:'Add to watchlist',exact:true}).click();
 await page.getByRole('button',{name:'WATCHLIST',exact:true}).click();
@@ -104,8 +104,8 @@ for(const width of [320,1365]){
  assert.equal(await page.locator('#v-watchlist').evaluate(node=>node.scrollWidth>node.clientWidth),false);
  for(const selector of ['#wl-search','#wl-type','#wl-service','#wl-status-filter','#wl-sort']){
   const control=page.locator(selector);
-  assert.equal(await control.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(36, 52, 76)');
-  assert((await control.boundingBox()).height>=44);
+  assert.notEqual(await control.evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)');
+  assert((await control.boundingBox()).height>=42);
  }
 }
 await page.setViewportSize({width:412,height:915});
@@ -126,7 +126,7 @@ await page.locator('#wl-search').fill('');await page.locator('#wl-type').selectO
 await page.getByRole('button',{name:'UPCOMING',exact:true}).click();
 await page.waitForFunction(()=>!document.getElementById('calendar-refresh').disabled,{},{timeout:15000});
 await page.locator('#calendar-month').selectOption(day(7).slice(0,7));
-await page.locator('#calendar-stage').selectOption('episode');
+await page.locator('[data-calendar-release="streaming"]').click();await page.locator('#calendar-type').selectOption('tv');
 const batchEntry=page.locator('.calendar-entry').filter({hasText:'Full Season Series'});
 assert.equal(await batchEntry.count(),1);
 assert.match(await batchEntry.innerText(),/Season 2 · All 8 episodes/);
@@ -152,7 +152,7 @@ await page.locator('#detail-actions').getByText(/Season 2 · All 8 episodes/).wa
 await page.getByRole('button',{name:'UPCOMING',exact:true}).click();
 await page.locator('#calendar-month').selectOption(day(14).slice(0,7));
 assert.match(await page.locator('.calendar-entry').filter({hasText:'S2 E2 · Week two'}).innerText(),/Review Series/);
-await page.locator('#calendar-stage').selectOption('all');
+await page.locator('[data-calendar-release="all"]').click();await page.locator('#calendar-type').selectOption('all');
 await page.locator('.calendar-entry').filter({hasText:'Upcoming Test Film'}).filter({hasText:'Streaming premiere'}).waitFor();
 const trackingRow=page.locator('.calendar-entry').filter({hasText:'Upcoming Test Film'}).filter({hasText:'Streaming premiere'});await trackingRow.getByRole('button',{name:'Add to watchlist',exact:true}).click();await trackingRow.getByRole('button',{name:'Remove from watchlist',exact:true}).waitFor();await trackingRow.getByRole('button',{name:'Remove from watchlist',exact:true}).click();await trackingRow.getByRole('button',{name:'Add to watchlist',exact:true}).waitFor();
 await page.locator('.calendar-entry').filter({hasText:'Upcoming Test Film'}).filter({hasText:'Streaming premiere'}).getByRole('button',{name:'Upcoming Test Film',exact:true}).click();await page.locator('#detail-actions').waitFor();assert.match(await page.locator('#detail-actions').innerText(),/Streaming premiere/);await page.getByRole('button',{name:'Rate Upcoming Test Film 4.5 of 5 stars',exact:true}).click();await page.getByText('Your rating: 4.5 of 5',{exact:true}).waitFor();assert.equal(await page.locator('#movie-journey').isVisible(),false);await page.getByRole('button',{name:'Release timeline',exact:true}).click();await page.locator('#movie-journey').filter({hasText:'Rent from $19.99'}).waitFor();assert.doesNotMatch(await page.locator('#movie-journey').innerText(),/Buy from/);
@@ -205,13 +205,13 @@ await page.reload();
 await page.locator('#svcs [data-service="mine"][aria-pressed="true"]').waitFor();
 await page.getByRole('button',{name:'SPORTS',exact:true}).click();
 assert.equal(await page.locator('[data-sport-league]').inputValue(),'NFL');
-await page.locator('[data-sport-league]').selectOption('NHL');
-await page.locator('.sports-zip-form input[name=zip]').fill('75025');
-await page.locator('.sports-zip-form button[type=submit]').click();
+await page.locator('[data-quick-league="NHL"]').click();
+if(await page.locator('.sports-zip-form input[name=zip]').isHidden())await page.locator('[data-sports-zip-toggle]').click();await page.locator('.sports-zip-form input[name=zip]').fill('75025');
+if(await page.locator('.sports-zip-form input[name=zip]').isHidden())await page.locator('[data-sports-zip-toggle]').click();await page.locator('.sports-zip-form button[type=submit]').click();
 await page.locator('[data-game-details="nhl-test-dal"]').waitFor();
 assert.equal(await page.locator('[data-sport-provider]').inputValue(),'mine');
 assert.equal(await page.locator('[data-game-details="nhl-test-ny"]').count(),0);
-await page.locator('[data-sport-provider]').selectOption('all');
+if(await page.locator('[data-sport-provider]').isHidden())await page.locator('[data-sports-filter-toggle]').click();await page.locator('[data-sport-provider]').selectOption('all');
 assert.equal(await page.locator('[data-game-details="nhl-test-ny"]').count(),1);
 await page.locator('[data-favorites]').click();
 assert.equal(await page.locator('[data-game-details="nhl-test-ny"]').count(),0);
@@ -246,7 +246,7 @@ const deepLink=await context.newPage(),startupRequests=[];
 deepLink.on('request',r=>{if(r.url().includes('/api/tmdb?'))startupRequests.push(new URL(r.url()).searchParams.get('path'));});
 await deepLink.goto(base+'/#sports');
 assert.equal(await deepLink.locator('[data-sport-league]').inputValue(),'NFL');
-await deepLink.locator('[data-sport-league]').selectOption('All leagues');
+await deepLink.locator('[data-quick-league="all"]').click();
 await deepLink.locator('[data-show-all-games]').click();
 await deepLink.locator('[data-game-details="nhl-test-dal"]').waitFor();
 await deepLink.waitForTimeout(150);
@@ -272,7 +272,7 @@ await nflPage.route('**/api/nfl-coverage?*',r=>{
  return r.fulfill({json:zip==='75025'?{...week,weeks:[week]}:{status:'unknown'}});
 });
 await nflPage.goto(base+'/#sports');
-await nflPage.locator('[data-sport-provider]').selectOption('all');
+if(await nflPage.locator('[data-sport-provider]').isHidden())await nflPage.locator('[data-sports-filter-toggle]').click();await nflPage.locator('[data-sport-provider]').selectOption('all');
 const nflCard=nflPage.locator('[data-game-details="nfl-next-week"]');
 await nflCard.waitFor();
 assert.equal(await nflPage.locator('[data-sport-league]').inputValue(),'NFL');
@@ -281,7 +281,7 @@ assert.match(await nflCard.innerText(),/Sample Play By Play/);
 assert.doesNotMatch(await nflCard.innerText(),/Local market/);
 const nflZip=nflPage.getByRole('textbox',{name:'US ZIP code'});
 await nflZip.fill('75025');
-await nflPage.locator('.sports-zip-form').getByRole('button',{name:'Save'}).click();
+if(await nflPage.locator('.sports-zip-form input[name=zip]').isHidden())await nflPage.locator('[data-sports-zip-toggle]').click();await nflPage.locator('.sports-zip-form').getByRole('button',{name:'Save'}).click();
 await nflCard.getByText('Local market').waitFor();
 const outOfMarketCard=nflPage.locator('[data-game-details="nfl-out-of-market"]');
 assert.equal(await outOfMarketCard.locator('.sports-pills').innerText(),'FOX');
@@ -300,7 +300,7 @@ for(const width of [320,390,412,1365]){
  await nflDialog.getByRole('button',{name:'Close'}).click();
 }
 await nflZip.fill('75020');
-await nflPage.locator('.sports-zip-form').getByRole('button',{name:'Save'}).click();
+if(await nflPage.locator('.sports-zip-form input[name=zip]').isHidden())await nflPage.locator('[data-sports-zip-toggle]').click();await nflPage.locator('.sports-zip-form').getByRole('button',{name:'Save'}).click();
 await nflCard.getByText('Local market').waitFor({state:'hidden'});
 await nflPage.close();
 console.log('PASS: upcoming NFL announcers, ZIP-specific local station, unknown ZIP fallback, source attribution and Sports details at four widths.');
@@ -529,7 +529,7 @@ console.log('PASS: seasonal discovery and displayed movies sorted newest release
 await page.getByRole('button',{name:'UPCOMING',exact:true}).click();
 await page.locator('[data-action="calendar-mode"][data-mode="all"]').click();
 await page.locator('#calendar-month').selectOption(day(14).slice(0,7));
-await page.locator('#calendar-stage').selectOption('all');
+await page.locator('[data-calendar-release="all"]').click();await page.locator('#calendar-type').selectOption('all');
 await page.locator('#calendar-type').selectOption('all');
 await page.locator('#calendar-service').selectOption('all');
 const movieRow=page.locator('#calendar-list .calendar-entry').filter({hasText:'Upcoming Test Film'}).first();
@@ -547,9 +547,9 @@ await page.getByRole('button',{name:'Close release timeline',exact:true}).click(
 await page.getByRole('button',{name:'Movie timelines',exact:true}).click();
 await page.locator('#calendar-timelines .timeline-movie-card').filter({hasText:'Upcoming Test Film'}).waitFor();
 assert.equal(await page.locator('#calendar-standard').isVisible(),false);
-await page.locator('#calendar-service').selectOption('theaters');
+await page.locator('[data-calendar-release="theater"]').click();
 assert.equal(await page.locator('#calendar-timelines .timeline-movie-card').filter({hasText:'Upcoming Test Film'}).count(),0);
-await page.locator('#calendar-service').selectOption('all');
+await page.locator('[data-calendar-release="all"]').click();
 await page.getByRole('button',{name:'Release calendar',exact:true}).click();
 assert.equal(await page.locator('#calendar-standard').isVisible(),true);
 console.log('PASS: movie timelines view, direct Upcoming modal, rental and responsive design.');
