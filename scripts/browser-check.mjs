@@ -357,6 +357,8 @@ await trendPage.locator('#kind').selectOption('tv');
 if(await trendPage.locator('#browse-advanced').isHidden())await trendPage.locator('#browse-filter-toggle').click();
 await trendPage.locator('#when').selectOption('trend-day');
 await trendPage.locator('#grid .card[data-key="tv:44"]').waitFor();
+const trendingCard=trendPage.locator('#grid .card[data-key="tv:44"]');
+assert.equal(await trendingCard.locator('.card-img > .trend-corner').count(),1);assert.match(await trendingCard.locator('.trend-corner').getAttribute('aria-label'),/Trending today · TMDB rank/);assert.equal(await trendingCard.locator('.card-body .trend-corner').count(),0);
 assert.equal(await trendPage.locator('#grid .card[data-key="tv:45"]').count(),0);
 assert(trendRequests.includes('/trending/tv/day'));
 if(await trendPage.locator('#browse-advanced').isHidden())await trendPage.locator('#browse-filter-toggle').click();

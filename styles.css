@@ -794,4 +794,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 
 #app-update-banner[hidden]{display:none!important}#app-update-banner{position:fixed;z-index:1000;bottom:calc(76px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:8px 12px;background:#233449;color:#f5f8ff;border:1px solid #6c8bb1;border-radius:12px;box-shadow:0 5px 24px #0007;font-size:13px}#app-update-banner button{min-height:44px;padding:6px 10px;border:1px solid #6886ac;border-radius:8px;background:#354d6b;color:white;font:inherit}#dismiss-app-update{background:transparent!important;border-color:transparent!important}#app-update-status{font-size:13px;color:var(--text2)}
 
-.trend-icons{display:inline-flex;align-items:center;gap:5px;line-height:1;margin:3px 0}.trend-icon{display:inline-flex;width:16px;height:16px;align-items:center;justify-content:center}.trend-icon svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.trend-day{color:#fb923c}.trend-week{color:#60a5fa}.dashboard-item .trend-icons{display:inline-flex;justify-content:flex-start}
+
+/* A single noninteractive, high-contrast corner marker, without added card height. */
+.trend-poster{position:relative;display:block;min-width:0}.dashboard-poster{width:100%}.search-poster{flex:0 0 48px;width:48px;height:72px}.search-poster .no-img{width:48px;height:72px;font-size:24px}
+.trend-corner{position:absolute;z-index:3;top:6px;left:6px;display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:#10141cdb;border:1px solid #ffffff30;box-shadow:0 2px 7px #0008;line-height:1;font-size:21px;pointer-events:none}
+.card-img:has(>.trend-corner)>.poster-tags{left:44px;right:4px;top:6px;flex-wrap:wrap}.card-img:has(>.trend-corner)>.badge-wl{top:44px;left:7px}.card-img:has(>.trend-corner)>.poster-tags:has(.tag-season)~.badge-wl{top:44px}
+.search-poster .trend-corner{width:26px;height:26px;font-size:17px;top:3px;left:3px;border-radius:8px}
+@media(max-width:360px){.trend-corner{width:28px;height:28px;font-size:19px;top:4px;left:4px}.card-img:has(>.trend-corner)>.poster-tags{left:36px}.card-img:has(>.trend-corner)>.badge-wl{top:37px}}

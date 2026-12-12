@@ -153,8 +153,34 @@ function finaleLabel(item){
 }
 function posterTags(item){const finale=releaseMilestone(item)||finaleLabel(item);return (finale?`<span class="content-tag tag-season" title="Aired ${esc(formatDate(finale.date))}">${finale.text}</span>`:'')+tags(item,'poster')+(when==='soon'&&item.upcomingSeason>1?`<span class="content-tag tag-season">SEASON ${Number(item.upcomingSeason)} SOON</span>`:'');}
 function trailerLink(item){return '/api/trailer?'+new URLSearchParams({type:item.type,id:String(item.id),title:item.title.slice(0,200),year:/^\d{4}/.test(item.date||'')?item.date.slice(0,4):''});}
-function trendIcons(item){const icons=trendingIndicators(item);if(!icons.length)return '';return '<span class="trend-icons">'+icons.map(({kind,label,rank})=>'<span class="trend-icon trend-'+kind+'" title="'+esc(label+' · TMDB #'+rank)+'" aria-label="'+esc(label+' · TMDB rank '+rank)+'" role="img">'+(kind==='day'?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 5 5 6 5 11a5 5 0 0 1-10 0c0-3 2-5 3-6 0 3 2 3 2 3 2-2 1-5 0-8Z"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 6-6 4 4 6-8m-6 0h6v6"/></svg>')+'</span>').join('')+'</span>';}
-function card(raw){const item=remember(raw);if(!item)return '';return `<button class="card" data-action="detail" data-key="${keyOf(item)}"><div class="card-img">${poster(item)}<div class="poster-tags">${posterTags(item)}</div>${library.watchlist.some(w=>keyOf(w)===keyOf(item))?'<span class="badge-wl" aria-label="Saved">▣</span>':''}${item.vote_average>0?`<span class="card-rating">★ ${Number(item.vote_average).toFixed(1)}</span>`:''}</div><div class="card-body"><div class="card-tags">${tags(item,'body')}</div><div class="card-title">${esc(item.title)}</div>${trendIcons(item)}<div class="card-date">${item.type==='tv'?'Series · ':'Movie · '}${route.view==='browse'&&when==='soon'&&item.upcomingDate?'Expected':item.streamingDate?'Streaming since':item.theaterDate?'US theatrical':route.view==='browse'&&service==='theaters'?'Original release':item.date>today()?'Expected':item.type==='tv'&&activityDate(item)!==item.date?'Latest airing':item.type==='tv'?'First aired':'Released'} ${esc(formatDate((route.view==='browse'&&when==='soon'&&item.upcomingDate)||item.streamingDate||item.theaterDate||(item.type==='tv'&&item.date<=today()?activityDate(item):item.date)))}</div></div></button>`;}
+// Shared, bounded daily/weekly index; no per-title ranking requests.
+let posterTrendIndex=new Map(),posterTrendAt=0,posterTrendDay='',posterTrendPending=null;
+function trendIcons(item){
+ const indexed=posterTrendIndex.get(keyOf(item));
+ const candidate=indexed?.trendDate===today()?indexed:item;
+ const indicator=trendingIndicators(candidate)[0];if(!indicator)return '';
+ const {kind,label,rank}=indicator;
+ return '<span class="trend-corner trend-'+kind+'" title="'+esc(label+' · TMDB #'+rank)+'" aria-label="'+esc(label+' · TMDB rank '+rank)+'" role="img"><span aria-hidden="true">'+(kind==='day'?'🔥':'📈')+'</span></span>';
+}
+function searchPoster(item){return '<span class="search-poster trend-poster">'+poster(item)+trendIcons(item)+'</span>';}
+function refreshPosterTrendIcons(){
+ for(const node of document.querySelectorAll('main.view:not([hidden]) [data-key]')){
+  const art=node.querySelector(':scope > .card-img, :scope > .trend-poster');
+  if(!art)continue;
+  const item=items.get(node.dataset.key);if(!item)continue;
+  art.querySelector(':scope > .trend-corner')?.remove();art.insertAdjacentHTML('beforeend',trendIcons(item));
+ }
+}
+function loadPosterTrendIndex(){
+ const date=today();if(posterTrendDay===date&&Date.now()-posterTrendAt<300000)return Promise.resolve();
+ if(posterTrendPending)return posterTrendPending;
+ posterTrendPending=Promise.allSettled(['movie','tv'].flatMap(type=>['day','week'].map(async period=>({type,period,results:(await api('/trending/'+type+'/'+period+'?page=1')).results||[]})))).then(settled=>{
+  const good=settled.filter(x=>x.status==='fulfilled').map(x=>x.value);
+  if(good.length){posterTrendIndex=new Map(mergeTrendingFeeds(good,date).map(item=>[keyOf(item),item]));posterTrendDay=date;posterTrendAt=Date.now();refreshPosterTrendIcons();}
+ }).finally(()=>{posterTrendPending=null;});
+ return posterTrendPending;
+}
+function card(raw){const item=remember(raw);if(!item)return '';return `<button class="card" data-action="detail" data-key="${keyOf(item)}"><div class="card-img">${poster(item)}${trendIcons(item)}<div class="poster-tags">${posterTags(item)}</div>${library.watchlist.some(w=>keyOf(w)===keyOf(item))?'<span class="badge-wl" aria-label="Saved">▣</span>':''}${item.vote_average>0?`<span class="card-rating">★ ${Number(item.vote_average).toFixed(1)}</span>`:''}</div><div class="card-body"><div class="card-tags">${tags(item,'body')}</div><div class="card-title">${esc(item.title)}</div><div class="card-date">${item.type==='tv'?'Series · ':'Movie · '}${route.view==='browse'&&when==='soon'&&item.upcomingDate?'Expected':item.streamingDate?'Streaming since':item.theaterDate?'US theatrical':route.view==='browse'&&service==='theaters'?'Original release':item.date>today()?'Expected':item.type==='tv'&&activityDate(item)!==item.date?'Latest airing':item.type==='tv'?'First aired':'Released'} ${esc(formatDate((route.view==='browse'&&when==='soon'&&item.upcomingDate)||item.streamingDate||item.theaterDate||(item.type==='tv'&&item.date<=today()?activityDate(item):item.date)))}</div></div></button>`;}
 let deferredBrowse=null;
 async function loadCatalog(more=false){
   if(when.startsWith('season-'))return loadSeasonal(more);
@@ -422,7 +448,7 @@ async function search(q){
     const found=visibleTitles(parts.flat()).sort((a,b)=>(b.popularity||0)-(a.popularity||0)).slice(0,30);
     searchResults=parts.flat();homeLoaded=true;
     $('count-lbl').textContent=`${found.length} matches`;
-    $('grid').innerHTML=found.map(item=>{remember(item);return `<button class="search-result" data-action="detail" data-key="${keyOf(item)}">${poster(item)}<span class="info"><strong>${esc(item.title)}</strong><span class="data-note">${esc(item.date.slice(0,4)||'Year unknown')} · ${item.type==='tv'?'Series':'Movie'}</span><span class="card-tags">${tags(item)}</span><p id="offers-${keyOf(item).replace(':','-')}">Checking offers…</p></span></button>`;}).join('')||'<div class="empty">No matching titles. Try another title or spelling.</div>';
+    $('grid').innerHTML=found.map(item=>{remember(item);return `<button class="search-result" data-action="detail" data-key="${keyOf(item)}">${searchPoster(item)}<span class="info"><strong>${esc(item.title)}</strong><span class="data-note">${esc(item.date.slice(0,4)||'Year unknown')} · ${item.type==='tv'?'Series':'Movie'}</span><span class="card-tags">${tags(item)}</span><p id="offers-${keyOf(item).replace(':','-')}">Checking offers…</p></span></button>`;}).join('')||'<div class="empty">No matching titles. Try another title or spelling.</div>';
     await mapLimit(found,4,async item=>{
       let text;try{const d=await api(`/${item.type}/${item.id}/watch/providers`,{signal}),offer=withVerifiedUSOffers(item,d.results?.[region]||{});
         const grouped=displayOfferGroups(offer);const subscriptions=grouped.find(g=>g.kind==='flatrate')?.services.map(s=>s.name)||[];const free=grouped.filter(g=>['free','ads'].includes(g.kind)).flatMap(g=>g.services.map(s=>s.name));
@@ -583,6 +609,7 @@ function showRoute(next,push=true,destination=null){
  }else if(next.view==='sports'&&!reopen)rendered=renderSports($('sports-list'),next.provider||'all',next.gameId||null,state.sports,showHistoryDialog);
  void Promise.resolve(rendered).then(()=>{
   if(route!==next)return;
+  if(['home','browse','watchlist','foryou'].includes(next.view))void loadPosterTrendIndex();
   const scroller=document.querySelector(scrollSelectors[next.view]);
   if(scroller)scroller.scrollTop=state.scroll||0;
   if(reopen&&!reopen.dialog.open)reopen.open();
@@ -808,7 +835,7 @@ function renderActiveHome(){
  renderHomeDashboard();
  if($('home-search-input').value.trim()){
   const found=visibleTitles(searchResults).sort((a,b)=>(b.popularity||0)-(a.popularity||0)).slice(0,30);$('count-lbl').textContent=`${found.length} matches`;
-  $('grid').innerHTML=found.map(item=>{remember(item);return `<button class="search-result" data-action="detail" data-key="${keyOf(item)}">${poster(item)}<span class="info"><strong>${esc(item.title)}</strong><span class="data-note">${esc(item.date.slice(0,4)||'Year unknown')} · ${item.type==='tv'?'Series':'Movie'}</span><p id="offers-${keyOf(item).replace(':','-')}">${esc(searchOfferText.get(keyOf(item))||'Checking offers…')}</p></span></button>`;}).join('')||'<div class="empty">No matching titles.</div>';
+  $('grid').innerHTML=found.map(item=>{remember(item);return `<button class="search-result" data-action="detail" data-key="${keyOf(item)}">${searchPoster(item)}<span class="info"><strong>${esc(item.title)}</strong><span class="data-note">${esc(item.date.slice(0,4)||'Year unknown')} · ${item.type==='tv'?'Series':'Movie'}</span><p id="offers-${keyOf(item).replace(':','-')}">${esc(searchOfferText.get(keyOf(item))||'Checking offers…')}</p></span></button>`;}).join('')||'<div class="empty">No matching titles.</div>';
  }else if(homeLoaded){$('grid').innerHTML=service==='theaters'?renderTheaterGrid(visibleTitles(results)):visibleTitles(results).map(card).join('');$('count-lbl').textContent=$('count-lbl').textContent.replace(/^\d+ titles/,visibleTitles(results).length+' titles');}
 }
 let episodeSequence=0,episodeItems=[];
@@ -1410,7 +1437,7 @@ function dashboardCard(row,section){
  if(row.game){const g=row.game;return '<button class="dashboard-item" data-action="personal-game" data-game-id="'+esc(g.id)+'"><span class="dashboard-thumb">★</span><span><strong>'+esc(g.title)+'</strong><small>'+esc(row.label)+'</small></span><span aria-hidden="true">›</span></button>';}
  const item=remember(row.item);if(!item)return '';
  const art=image(item.poster,section==='tonight'?'w342':'w185'),label=(section==='soon'&&row.date?formatDate(row.date)+' · ':'')+row.label;
- return '<button class="dashboard-item" data-action="detail" data-key="'+keyOf(item)+'">'+(art?'<img class="dashboard-thumb" src="'+art+'" alt="" loading="lazy" decoding="async">':'<span class="dashboard-thumb">▦</span>')+'<span><strong>'+esc(item.title)+'</strong><small>'+esc(label)+'</small>'+trendIcons(item)+'</span><span aria-hidden="true">›</span></button>';
+ return '<button class="dashboard-item" data-action="detail" data-key="'+keyOf(item)+'"><span class="dashboard-poster trend-poster">'+(art?'<img class="dashboard-thumb" src="'+art+'" alt="" loading="lazy" decoding="async">':'<span class="dashboard-thumb">▦</span>')+trendIcons(item)+'</span><span><strong>'+esc(item.title)+'</strong><small>'+esc(label)+'</small></span><span aria-hidden="true">›</span></button>';
 }
 async function populateDashboard(node,retry=false){
  if(!node.open||node.dataset.generation!==String(dashboardGeneration))return;

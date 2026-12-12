@@ -10,7 +10,7 @@ test('returning from details retains the loaded browse results and restores the 
  const context=vm.createContext({$,route:{view:'detail'},homeLoaded:true,page:6,results:[1,2,3],
   history:{},detailSequence:core.createSequence(),actorSequence:core.createSequence(),
   document:{querySelectorAll:()=>[],querySelector:selector=>$(selector.slice(1))},
-  refreshHome:()=>fetches++,renderActiveHome:()=>renders++,renderServices:()=>{},loadBrowseProviderLogos:()=>{logoLoads++;return Promise.resolve();}});
+  refreshHome:()=>fetches++,renderActiveHome:()=>renders++,renderServices:()=>{},loadBrowseProviderLogos:()=>{logoLoads++;return Promise.resolve();},loadPosterTrendIndex:()=>Promise.resolve()});
  vm.runInContext(source.slice(source.indexOf('const scrollSelectors='),source.indexOf('function goBack(')),context);
  context.showRoute({view:'browse'},false,{view:'browse',navigationId:'browse',depth:0,snapshot:{scroll:450}});
  await Promise.resolve();
@@ -18,7 +18,7 @@ test('returning from details retains the loaded browse results and restores the 
 });
 test('an account sync refresh renders the current search instead of old catalogue cards',()=>{
  const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',value:id==='home-search-input'?'Dracula':''});return nodes.get(id);};
- const context=vm.createContext({...core,$,metadataEpoch:0,accountState:{epoch:0},library:core.emptyLibrary(),watchMetadata:new Map(),items:new Map(),similarSeed:null,route:{view:'browse'},homeLoaded:true,results:[{id:2,type:'movie',title:'Wrong old catalogue',date:'2020-01-01'}],searchResults:[{id:1,type:'movie',title:'Dracula',date:'2025-01-01'}],region:'US',searchOfferText:new Map(),visibleTitles:x=>x,remember:x=>x,renderHomeDashboard:()=>{},poster:()=>'',esc:core.escapeHTML,card:x=>x.title});
+ const context=vm.createContext({...core,$,metadataEpoch:0,accountState:{epoch:0},library:core.emptyLibrary(),watchMetadata:new Map(),items:new Map(),similarSeed:null,route:{view:'browse'},homeLoaded:true,results:[{id:2,type:'movie',title:'Wrong old catalogue',date:'2020-01-01'}],searchResults:[{id:1,type:'movie',title:'Dracula',date:'2025-01-01'}],region:'US',searchOfferText:new Map(),visibleTitles:x=>x,remember:x=>x,renderHomeDashboard:()=>{},poster:()=>'',searchPoster:()=>'',esc:core.escapeHTML,card:x=>x.title});
  vm.runInContext(source.slice(source.indexOf('function renderActiveHome('),source.indexOf('let episodeSequence=')),context);
  const start=source.indexOf('setLibrary:next=>{')+'setLibrary:'.length,end=source.indexOf('\n}});',start)+2;
  vm.runInContext('var synced='+source.slice(start,end),context);context.synced(core.emptyLibrary());
