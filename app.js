@@ -96,7 +96,7 @@ function mutate(action,key,stars){const item=items.get(key);save(updateLibrary(l
 
 const browseIcons={"now":"<svg class=\"filter-icon green\" viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m9 6 10 6-10 6z\"/></svg>","soon":"<svg class=\"filter-icon blue\" viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7 3v4m10-4v4M3 10h18\"/></svg>","trend-day":"<svg class=\"filter-icon gold\" viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m3 17 6-6 4 4 8-9m-6 0h6v6\"/></svg>","trend-week":"<svg class=\"filter-icon gold\" viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m3 17 6-6 4 4 8-9m-6 0h6v6\"/></svg>","filter":"<svg class=\"filter-icon blue\" viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16M4 17h16M9 4v6m6 4v6\"/></svg>"};
 function renderBrowseQuick(feature=featuredSeason()){
- const times=[['now',service==='theaters'?'Now showing':'Watch now'],['soon','Coming soon']];
+ const times=[['now',service==='theaters'?'Now showing':'Now'],['soon','Soon']];
  if(service!=='theaters'){times.push([when==='trend-week'?'trend-week':'trend-day','Trending']);if(feature)times.push([feature,seasonalCollections[feature].label]);}
  const holiday=id=>id==='season-christmas'?'🎄':id==='season-halloween'?'🎃':'♥';
  $('browse-when-pills').innerHTML=times.map(([id,label])=>'<button type="button" class="quick-pill" data-quick-when="'+id+'" aria-pressed="'+(when===id)+'">'+(browseIcons[id]||'<span aria-hidden="true">'+holiday(id)+'</span>')+esc(label)+'</button>').join('');
@@ -105,13 +105,15 @@ function renderBrowseQuick(feature=featuredSeason()){
  const count=Number(genre!=='all')+Number(scope!=='originals'&&service!=='theaters')+Number(hideKids)+Number(hideWatched)+Number(!['all','movie','tv'].includes(kind)&&service!=='theaters')+Number(when.startsWith('season-')&&when!==feature)+Number(service==='theaters'&&$('theater-release').value!=='popular')+Number(service==='theaters'&&$('theater-order').value!=='popular')+Number(network!=='all');
  $('browse-filter-count').textContent=count;$('browse-filter-count').hidden=!count;
 }
-function setBrowseAdvanced(open){$('browse-advanced').hidden=!open;$('browse-filter-toggle').setAttribute('aria-expanded',String(open));}
+function setBrowseAdvanced(open){const sheet=$('browse-advanced');if(open){sheet.hidden=false;if(!sheet.open)sheet.showModal();}else{if(sheet.open)sheet.close();sheet.hidden=true;}$('browse-filter-toggle').setAttribute('aria-expanded',String(open));}
+$('browse-advanced').addEventListener('close',()=>{$('browse-advanced').hidden=true;$('browse-filter-toggle').setAttribute('aria-expanded','false');});
+$('browse-advanced').addEventListener('click',e=>{if(e.target!==$('browse-advanced'))return;const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)setBrowseAdvanced(false);});
 document.addEventListener('click',e=>{
  const time=e.target.closest('[data-quick-when]'),kindButton=e.target.closest('[data-quick-kind]');
  if(time){$('when').value=time.dataset.quickWhen;$('when').dispatchEvent(new Event('change'));return;}
  if(kindButton){$('kind').value=kindButton.dataset.quickKind;$('kind').dispatchEvent(new Event('change'));return;}
  if(e.target.closest('#browse-filter-toggle'))setBrowseAdvanced($('browse-advanced').hidden);
- if(e.target.closest('#browse-apply'))setBrowseAdvanced(false);
+ if(e.target.closest('#browse-apply,#browse-close'))setBrowseAdvanced(false);
  if(e.target.closest('#browse-reset')){
   genre='all';scope='originals';kind=service==='theaters'?'movie':'all';when='now';network='all';hideWatched=true;hideKids=false;
   $('hide-watched').checked=true;$('hide-kids').checked=false;$('theater-release').value='popular';$('theater-order').value='popular';
