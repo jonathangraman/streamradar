@@ -10,10 +10,19 @@ test('real PostgreSQL policies isolate two users and reject anonymous access and
     create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
     grant usage on schema auth,public to anon,authenticated;grant execute on function auth.uid() to anon,authenticated;
     insert into auth.users values ('10000000-0000-4000-8000-0000000000a1'),('10000000-0000-4000-8000-0000000000b2');`);
+  // Simulate obsolete deployed tables with historical permissive grants.
+  for(const table of ['watchlist','seen_it','ratings','recs'])await db.exec('create table public.'+table+'(id bigint);alter table public.'+table+' enable row level security;grant all on public.'+table+' to anon,authenticated;create policy "allow anon" on public.'+table+' for all using (true) with check (true);');
   for(const file of (await readdir(new URL('../supabase/migrations/',import.meta.url))).sort())await db.exec(await readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
   const a='10000000-0000-4000-8000-0000000000a1',b='10000000-0000-4000-8000-0000000000b2';
   const asUser=async id=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);};
   const patch=[{media_type:'movie',tmdb_id:1,item:{id:1,type:'movie',title:'A private title'},state:{watchlisted:true,rating:5}}];
+  for(const role of ['anon','authenticated']){
+   await db.exec('reset role;set role '+role);
+   for(const table of ['watchlist','seen_it','ratings','recs']){
+    await assert.rejects(db.exec('select * from public.'+table),/permission denied/);
+    await assert.rejects(db.exec('insert into public.'+table+' values (1)'),/permission denied/);
+   }
+  }
   await asUser(a);await db.query('select public.sync_library_entries($1::jsonb)',[JSON.stringify(patch.map(x=>({...x,expected_user:a})))]);
   assert.equal((await db.query('select * from public.library_entries')).rows.length,1);
   await asUser(b);assert.equal((await db.query('select * from public.library_entries')).rows.length,0);

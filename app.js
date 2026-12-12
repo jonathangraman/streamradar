@@ -6,7 +6,6 @@ import {homeSections,normalizeDashboard,loadDashboardSection} from './home-dashb
 import {PreferenceSync,normalizePreferences,writeGuestPreferences} from './preference-sync.js';
 import {buildReleasePlan,movieWindowEvents,formatDigitalQuote,showMovieJourney,releaseTimelineStages,hasReleaseJourney,upcomingTheaterInRange} from './release-plan.js';
 import {filterKidsTitles,classifyTheatricalRelease,matchesTheaterFilter,theaterBrowseCompare,displayOfferGroups,seasonalCollections,featuredSeason,seasonalQueries,createRequestCache,theaterNewestFirst,validRating,eligibleCalendarSeries,mergeRemembered,setEpisodeProgress,hasNewEpisodes,filterWatchlist,resolvedEvent,movieStreamingEvents,futureMovieQuery,episodeLabelsAllowed,streamingArrival,streamingArrivalQuery,matchesOriginalSeries,matchesOriginalMovie,matchesReality,catalogBatchTarget,catalogScanLimit,scheduledVerifiedReleases,browseGenres,matchesBrowseGenre,activeVerifiedOffers,withVerifiedUSOffers,unseenTitles,matchesPickYear,rankRecommendations,pickSubscriptionOffers,upcomingPremiere,upcomingSeasonQuery,isOriginalSeries,keyOf,isEnglish,isNarrativeMovie,pickGenres,pickGenreIds,pickKeyword,matchesPick,parseRoute,normalize,escapeHTML as esc,formatDate,today,shiftedDate,activityDate,recentActivityFirst,contentLabels,calendarSeasonEpisodes,releaseMilestone,newestFirst,catalogQuery,normalizeZip,theaterURL,calendarEvent,emptyLibrary,migrateLegacy,updateLibrary,commitLibrary,createSequence,serviceDefinitions,providerIds} from './core.js';
-import {legacy} from './legacy-config.js';
 import {mountAccounts,accountState} from './accounts.js';
 import {client as accountClient,initialSession,recoveryRequested,callbackError,googleAvailable} from './auth-client.js';
 import {recommendationSeeds,tasteProfile} from './core.js';
@@ -74,25 +73,7 @@ function loadLibrary(){
   // No paid API key is required by this version; remove the obsolete exposed copy.
   try{localStorage.removeItem('sr_ak');}catch{}
 }
-async function importLegacy(){
-  let device;try{device=localStorage.getItem('sr_device_id');}catch{return;}
-  if(!device||library.legacyImported)return;
-  $('storage-status').textContent='Recovering your old library…';
-  try{
-    const tables=await Promise.all(['watchlist','seen_it','ratings'].map(async table=>{
-      const response=await fetch(`${legacy.url}/rest/v1/${table}?select=*&device_id=eq.${encodeURIComponent(device)}`,{headers:{apikey:legacy.key,Authorization:'Bearer '+legacy.key},signal:AbortSignal.timeout(8000)});
-      if(!response.ok)throw new Error('Import unavailable');const data=await response.json();if(!Array.isArray(data))throw new Error('Unexpected library response');return data;
-    }));
-    const convert=rows=>rows.map(r=>({id:r.tmdb_id,type:r.media_type,title:r.title,poster:r.poster,date:r.release_date}));
-    const old=migrateLegacy(convert(tables[0]),convert(tables[1]),Object.fromEntries(tables[2].map(r=>[r.item_key,r.stars])));
-    const merge=(a,b)=>[...new Map([...a,...b].map(x=>[keyOf(x),x])).values()];
-    const next={...library,watchlist:merge(old.watchlist,library.watchlist),seen:merge(old.seen,library.seen),ratings:{...old.ratings,...library.ratings},legacyImported:true};
-    // Local seen state wins over an older remote watchlist record.
-    next.watchlist=next.watchlist.filter(x=>!next.seen.some(s=>keyOf(s)===keyOf(x)));save(next);
-    [...library.watchlist,...library.seen].forEach(remember);$('storage-status').textContent='';$('legacy-retry').hidden=true;
-    if(route.view==='watchlist')renderWatchlist();
-  }catch{$('storage-status').textContent='Could not import your old library.';$('legacy-retry').hidden=false;}
-}
+
 function mutate(action,key,stars){const item=items.get(key);save(updateLibrary(library,action,item,stars));calendarLoaded=false;toast(action==='dismiss'?'Not interested saved.':action==='watch'?'Watchlist updated.':action==='remove-seen'?'Removed from Seen It.':'Saved to Seen It.');if(route.view==='watchlist')renderWatchlist();if(route.view==='detail')renderDetailActions();if(route.view==='foryou')renderForYou();const next=[...$('v-'+route.view).querySelectorAll('button[data-action]')].find(b=>b.dataset.key===key&&b.dataset.action===action&&(action!=='rate'||Number(b.dataset.stars)===stars));(next||$('v-'+route.view).querySelector('h1'))?.focus({preventScroll:true});}
 
 
@@ -1371,7 +1352,6 @@ else if(a==='open-rating'){ $('rating-dialog-status').textContent='Choose a rati
     else if(a==='similar'){if(!recommending&&items.has(key))showRoute({view:'foryou',similarKey:key});}
     else if(a==='clear-similar'){if(!recommending)showRoute({view:'foryou'});}
     else if(a==='export')download(JSON.stringify(library,null,2),'streamradar-backup.json','application/json');
-    else if(a==='legacy-import')await importLegacy();
     else if(a==='install'){if(installPrompt){await installPrompt.prompt();installPrompt=null;}else toast('Use your browser’s Install app or Add to Home Screen option.');}
   }catch(e){toast(e.message||'That action could not be completed.');}
 });
@@ -1531,7 +1511,6 @@ function openFirstSetup(){
 }
 
 loadLibrary();renderServices();showRoute(entryRoute(startupEntry),false,startupEntry);
-await importLegacy();
 mountAccounts({openDialog:showHistoryDialog,onIdentityChange:user=>preferenceSync.select(user),onPreferencesRefresh:()=>preferenceSync.refresh(),readGuest:()=>{const saved=readJSON('sr_library_v2',null);return readGuestLibrary(localStorage,saved?validLibrary(saved):migrateLegacy(readJSON('sr_wl',[]),readJSON('sr_seen',[]),readJSON('sr_ratings',{})));},validateLibrary:validLibrary,toast,setLibrary:next=>{
   library=next;if(metadataEpoch!==accountState.epoch){similarResults.clear();personalPickState=null;renderMovieChat();metadataEpoch=accountState.epoch;watchMetadata.clear();$('wl-status').textContent='';calendarPlans.clear();calendarEntries=[];calendarLoaded=false;calendarRun++;calendarBusy=false;}[...library.watchlist,...library.seen,...library.recs].forEach(remember);
   if(route.view==='watchlist')renderWatchlist();else if(route.view==='foryou')renderForYou();else if(route.view==='detail'){renderDetailActions();if(detailItem?.type==='tv')renderEpisodes(detailItem);}else if(route.view==='home')renderHomeDashboard();else if(route.view==='browse')renderActiveHome();else if(route.view==='calendar')renderCalendar();
