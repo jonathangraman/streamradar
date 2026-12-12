@@ -1437,7 +1437,7 @@ function dashboardCard(row,section){
  if(row.game){const g=row.game;return '<button class="dashboard-item" data-action="personal-game" data-game-id="'+esc(g.id)+'"><span class="dashboard-thumb">★</span><span><strong>'+esc(g.title)+'</strong><small>'+esc(row.label)+'</small></span><span aria-hidden="true">›</span></button>';}
  const item=remember(row.item);if(!item)return '';
  const art=image(item.poster,section==='tonight'?'w342':'w185'),label=(section==='soon'&&row.date?formatDate(row.date)+' · ':'')+row.label;
- return '<button class="dashboard-item" data-action="detail" data-key="'+keyOf(item)+'">'<span class="dashboard-poster trend-poster">'+(art?'<img class="dashboard-thumb" src="'+art+'" alt="" loading="lazy" decoding="async">':'<span class="dashboard-thumb">▦</span>')+trendIcons(item)+'</span><span><strong>'+esc(item.title)+'</strong><small>'+esc(label)+'</small></span><span aria-hidden="true">›</span></button>';
+ return '<button class="dashboard-item" data-action="detail" data-key="'+keyOf(item)+'"><span class="dashboard-poster trend-poster">'+(art?'<img class="dashboard-thumb" src="'+art+'" alt="" loading="lazy" decoding="async">':'<span class="dashboard-thumb">▦</span>')+trendIcons(item)+'</span><span><strong>'+esc(item.title)+'</strong><small>'+esc(label)+'</small></span><span aria-hidden="true">›</span></button>';
 }
 async function populateDashboard(node,retry=false){
  if(!node.open||node.dataset.generation!==String(dashboardGeneration))return;
