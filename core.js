@@ -549,3 +549,10 @@ export function seasonalQueries(collection,ids,page=1,date=today()){
  const def=seasonalCollections[collection];if(!def||!ids.length)return [];
  return def.queries.map(q=>new URLSearchParams({language:'en-US',with_original_language:'en',watch_region:'US',with_watch_providers:ids.join('|'),with_watch_monetization_types:'flatrate',sort_by:'primary_release_date.desc','primary_release_date.lte':date,without_genres:'99',page,...q}));
 }
+
+// Preserve whole-season drops, concrete episode batches and provider distinctions.
+export function reconcileCalendarPremieres(entries){
+ const groupKey=e=>[keyOf(e.item),e.date,e.season,e.service||''].join('|');
+ const groups=new Map();for(const e of entries){if(!['episode','season'].includes(e.kind))continue;const k=groupKey(e);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(e);}
+ return entries.filter(e=>{if(!['episode','season'].includes(e.kind))return true;const group=groups.get(groupKey(e));const full=group.find(x=>x.kind==='season'&&/All \d+ episodes/i.test(x.label||''));if(full)return e===full;return e.kind!=='season'||!group.some(x=>x.kind==='episode');});
+}

@@ -1,3 +1,4 @@
+import {reconcileCalendarPremieres} from './core.js';
 import {renderSports,personalSports} from './sports.js';
 import {readPersonal,savePersonal,setActivePersonal,normalizePersonal,serviceChoices,teamChoices,personalEntries,localDay} from './personalization.js';
 import {homeSections,normalizeDashboard,loadDashboardSection} from './home-dashboard.js';
@@ -1077,7 +1078,7 @@ async function loadStreamingCalendar(reset=true){
   await Promise.all([moviesTask,seriesTask]);
   if(run!==calendarRun||epoch!==accountState.epoch)return;
   // Prefer a concrete episode over an equivalent broad season-premiere entry.
-  calendarEntries=calendarEntries.filter(e=>e.kind!=='season'||!calendarEntries.some(x=>x.kind==='episode'&&keyOf(x.item)===keyOf(e.item)&&x.date===e.date&&x.season===e.season));
+  calendarEntries=reconcileCalendarPremieres(calendarEntries);
   calendarPage=nextPage;$('calendar-status').textContent=failed?'Some dates could not be loaded. Refresh to retry.':'';
  }catch{if(run===calendarRun)$('calendar-status').textContent='Could not load release dates. Refresh to retry.';}
  finally{if(run===calendarRun){calendarBusy=false;if(route.view==='calendar')renderCalendar();}}
