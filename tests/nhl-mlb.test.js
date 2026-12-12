@@ -33,3 +33,8 @@ test('MLB returns empty offseason and maps published national and regional broad
  const nationalRows=normalizeMlb({dates:[{games:[{...game,broadcasts:[{type:'TV',language:'en',name:'NBC',isNational:true}]}]}]},start);
  assert.equal(nationalRows[0].provider,'peacock');assert.equal(nationalRows[0].national,true);
 });
+
+test('NHL blank and placeholder listings never create a confirmed or expected broadcast',()=>{
+ const rows=normalizeNhl(fixture([national('  '),national('TBD'),{...local,network:'N/A'},{market:'A',countryCode:'CA',network:'UNKNOWN'}]),now);
+ assert.equal(rows.length,1);assert.equal(rows[0].provider,'unknown');assert.equal(rows[0].expected,undefined);
+});
