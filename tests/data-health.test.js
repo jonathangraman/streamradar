@@ -44,3 +44,10 @@ test('health probe records errors and creates a complete operator summary',async
  assert.equal(rows.find(r=>r.name==='Production version').status,'pass');
  assert.match(markdownReport(rows,now),/Data health|data health/);
 });
+
+test('missing broadcast diagnostics identify exact games and expected-only coverage is not a pass',()=>{
+ const base={league:'NBA',start:'2026-12-11T12:00:00Z',title:'Example game',source:'https://example.test/game'};
+ const rows=assessSports({fetchedAt:fresh,events:[{...base,id:'nba-1',provider:'unknown'},{...base,id:'nba-2',provider:'leaguepass',expected:true}],leagueStatus:{NBA:{status:'available'}}},now);
+ assert.equal(rows.find(r=>r.name==='NBA schedule').status,'warn');assert.match(rows.find(r=>r.name==='NBA missing broadcast nba-1').detail,/Example game/);
+ assert.equal(rows.some(r=>r.name==='NBA missing broadcast nba-2'),false);
+});
