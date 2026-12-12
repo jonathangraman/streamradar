@@ -556,3 +556,21 @@ export function reconcileCalendarPremieres(entries){
  const groups=new Map();for(const e of entries){if(!['episode','season'].includes(e.kind))continue;const k=groupKey(e);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(e);}
  return entries.filter(e=>{if(!['episode','season'].includes(e.kind))return true;const group=groups.get(groupKey(e));const full=group.find(x=>x.kind==='season'&&/All \d+ episodes/i.test(x.label||''));if(full)return e===full;return e.kind!=='season'||!group.some(x=>x.kind==='episode');});
 }
+
+// Daily and weekly ranks are TMDB list positions, not streaming viewership.
+export function mergeTrendingFeeds(feeds,date){
+ const found=new Map();
+ for(const {type,period,results,page=1} of feeds){
+  if(!['day','week'].includes(period)||!['movie','tv'].includes(type))continue;
+  (results||[]).forEach((raw,i)=>{const item=normalize(raw,type);if(!item||!item.date||item.date>date)return;
+   const key=keyOf(item),prior=found.get(key),rank=(page-1)*20+i+1;
+   const ranks={...prior?.trendRanks,[period]:Math.min(prior?.trendRanks?.[period]||Infinity,rank)};
+   found.set(key,{...prior,...item,trendRanks:ranks,trendDate:date,trendRank:Math.min(...Object.values(ranks))});
+  });
+ }
+ return [...found.values()].sort((a,b)=>a.trendRank-b.trendRank||Number(b.popularity||0)-Number(a.popularity||0));
+}
+export function trendingIndicators(item,date=today()){
+ if(item.trendDate!==date)return [];
+ return ['day','week'].flatMap(period=>{const rank=item.trendRanks?.[period];return Number.isSafeInteger(rank)&&rank>0?[{kind:period,label:period==='day'?'Trending today':'Trending this week',rank}]:[];});
+}

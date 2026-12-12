@@ -1,3 +1,4 @@
+import {mergeTrendingFeeds} from './core.js';
 import {isKidsTitle,filterKidsTitles,normalize,keyOf,isEnglish,matchesReality,pickSubscriptionOffers,withVerifiedUSOffers,upcomingSeasonQuery,futureMovieQuery,movieStreamingEvents,matchesOriginalSeries,shiftedDate,serviceDefinitions,unseenTitles,activeVerifiedOffers,scheduledVerifiedReleases} from './core.js';
 import {localDay,serviceChoices} from './personalization.js';
 export const homeSections=[
@@ -35,8 +36,8 @@ export async function loadDashboardSection({section,prefs,library,date,api,sport
  }
  if(section==='trending'){
   if(!selected.length)return {rows:[],partial:false};
-  const feeds=await Promise.all(['movie','tv'].map(type=>safe(()=>get('/trending/'+type+'/day?page=1',type))));
-  const candidates=unseenTitles(unique(feeds.flatMap(x=>x||[])),library,hideWatched).sort((a,b)=>(b.popularity||0)-(a.popularity||0)).slice(0,14);
+  const feeds=await Promise.all(['movie','tv'].flatMap(type=>['day','week'].map(period=>safe(async()=>({type,period,results:(await api('/trending/'+type+'/'+period+'?page=1')).results||[]})))));
+  const candidates=unseenTitles(filterKidsTitles(playable(mergeTrendingFeeds(feeds.filter(Boolean),date)),hideKids),library,hideWatched).slice(0,28);
   const rows=await map(candidates,async item=>{
    if(!item.date||item.date>date)return null;
    const data=await api('/'+item.type+'/'+item.id+'/watch/providers');
