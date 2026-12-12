@@ -15,6 +15,8 @@ for(const file of ['styles.css','app.js','sports.js','mlb-market.js','personaliz
  await writeFile('public/'+file,result.code);
  console.log('ASSET_BYTES '+file+' '+Buffer.byteLength(source)+' '+Buffer.byteLength(result.code));
 }
+const html=await readFile('index.html','utf8');
+await writeFile('public/index.html',html.replace('content="development" name="streamradar-version"','content="'+commit.toLowerCase()+'" name="streamradar-version"'));
 const worker=await readFile('sw.js','utf8');
 if(commit!=='unknown')await writeFile('public/sw.js',worker.replace("const CACHE='streamradar-shell-build-dev'", "const CACHE='streamradar-shell-'+"+JSON.stringify(commit.toLowerCase())));
 await writeFile('public/version.json',JSON.stringify({commit:commit.toLowerCase(),builtAt:new Date().toISOString()},null,2)+'\n');
