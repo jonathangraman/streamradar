@@ -77,7 +77,7 @@ await setupPage.reload();assert.equal(await setupPage.locator('#first-setup').is
 await setupPage.evaluate(()=>localStorage.clear());await setupPage.close();
 const page=await context.newPage();await page.goto(base+'/#browse');
 await page.locator('#grid .card[data-key="tv:42"]').waitFor();
-assert.equal(await page.locator('#browse-advanced').isHidden(),true);await page.locator('#browse-filter-toggle').click();assert.equal(await page.locator('#browse-advanced').isVisible(),true);await page.locator('#browse-apply').click();
+assert.equal(await page.locator('#browse-advanced').isHidden(),true);await page.locator('#browse-filter-toggle').click();assert.equal(await page.locator('#browse-advanced').isVisible(),true);assert.equal(await page.locator('#browse-advanced').evaluate(el=>el.open),true);await page.keyboard.press('Escape');await page.locator('#browse-advanced').waitFor({state:'hidden'});await page.locator('#browse-filter-toggle').click();await page.locator('#browse-apply').click();await page.locator('#browse-advanced').waitFor({state:'hidden'});
 await page.locator('#grid .card[data-key="tv:42"]').click();
 const scores=page.locator('#critic-scores');
 const scoreLink=source=>scores.locator('.score-'+source);
@@ -363,6 +363,7 @@ if(await trendPage.locator('#browse-advanced').isHidden())await trendPage.locato
 await trendPage.locator('#when').selectOption('trend-week');
 await trendPage.getByText(/trending titles · This week/).waitFor();
 assert(trendRequests.includes('/trending/tv/week'));
+await trendPage.locator('#browse-apply').click();
 await trendPage.locator('#svcs [data-service="netflix"]').click();
 await trendPage.getByText('No trending titles match these filters.',{exact:false}).waitFor();
 await trendPage.getByRole('button',{name:'HOME',exact:true}).click();await trendPage.locator('#home-dashboard [data-section="tonight"] .dashboard-see-all').click();
@@ -409,6 +410,7 @@ if(await dashboardPage.locator('#browse-advanced').isHidden())await dashboardPag
 await dashboardPage.locator('#when').selectOption('season-christmas');
 await dashboardPage.getByText(/movies · Christmas movies/).waitFor();
 assert.equal(await dashboardPage.locator('#kind').isDisabled(),true);
+await dashboardPage.locator('#browse-apply').click();
 await dashboardPage.getByRole('button',{name:'HOME',exact:true}).click();
 await dashboardPage.locator('#home-dashboard [data-action="settings"]').click();
 const homeSettings=dashboardPage.locator('[data-settings-section="home"]');
