@@ -1535,7 +1535,46 @@ mountAccounts({openDialog:showHistoryDialog,onIdentityChange:user=>preferenceSyn
   if(route.view==='watchlist')renderWatchlist();else if(route.view==='foryou')renderForYou();else if(route.view==='detail'){renderDetailActions();if(detailItem?.type==='tv')renderEpisodes(detailItem);}else if(route.view==='home')renderHomeDashboard();else if(route.view==='browse')renderActiveHome();else if(route.view==='calendar')renderCalendar();
 }});
 if(offerSetup&&!accountState.user)openFirstSetup();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+// Update the active shell as a unit, preserving local library and queued account writes.
+const runningVersion=document.querySelector('meta[name="streamradar-version"]')?.content||'development';
+$('app-version').textContent='Version: '+runningVersion.slice(0,12);
+let updateRegistration=null,updateAccepted=false,updateChecking=false,updateDismissed=false,updateReady=false;
+function showAppUpdate(){updateReady=true;if(!updateDismissed)$('app-update-banner').hidden=false;$('app-update-status').textContent='Update available';}
+async function checkAppUpdate(manual=false){
+ if(updateChecking)return;
+ if(manual){updateDismissed=false;$('app-update-status').textContent='Checking for updates…';}
+ updateChecking=true;
+ try{
+  if(updateRegistration){await updateRegistration.update();if(updateRegistration.waiting&&navigator.serviceWorker.controller){showAppUpdate();return;}}
+  const response=await fetch('/version.json',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+  if(!response.ok)throw Error('Version unavailable');
+  const latest=await response.json();
+  if(/^[a-f0-9]{40}$/.test(latest.commit)&&runningVersion!=='development'&&latest.commit!==runningVersion){showAppUpdate();return;}
+  if(manual)$('app-update-status').textContent=updateReady?'Update available':'You are up to date';
+ }catch{if(manual)$('app-update-status').textContent='Could not check for updates. Try again online.';}finally{updateChecking=false;}
+}
+$('check-app-update').addEventListener('click',()=>void checkAppUpdate(true));
+$('dismiss-app-update').addEventListener('click',()=>{updateDismissed=true;$('app-update-banner').hidden=true;});
+$('apply-app-update').addEventListener('click',async()=>{
+ if(updateAccepted)return;
+ updateAccepted=true;$('apply-app-update').disabled=true;
+ try{
+  if(updateRegistration){await updateRegistration.update();const worker=updateRegistration.waiting;if(worker){worker.postMessage({type:'ACTIVATE_UPDATE'});setTimeout(()=>{if(updateAccepted){updateAccepted=false;$('apply-app-update').disabled=false;$('app-update-status').textContent='Update is still pending. Try again.';}},12000);return;}
+   if(navigator.serviceWorker.controller){updateAccepted=false;$('apply-app-update').disabled=false;$('app-update-status').textContent='Update downloading. Try again shortly.';return;}}
+  location.reload();
+ }catch{updateAccepted=false;$('apply-app-update').disabled=false;$('app-update-status').textContent='Could not update. Try again online.';}
+});
+if('serviceWorker' in navigator){
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(updateAccepted){updateAccepted=false;location.reload();}else showAppUpdate();});
+ navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(reg=>{
+  updateRegistration=reg;if(reg.waiting&&navigator.serviceWorker.controller)showAppUpdate();
+  reg.addEventListener('updatefound',()=>{const worker=reg.installing;worker?.addEventListener('statechange',()=>{if(worker.state==='installed'&&navigator.serviceWorker.controller)showAppUpdate();});});
+  void checkAppUpdate();
+ }).catch(()=>{void checkAppUpdate();});
+}else void checkAppUpdate();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void checkAppUpdate();});
+window.addEventListener('online',()=>void checkAppUpdate());
+setInterval(()=>{if(document.visibilityState==='visible')void checkAppUpdate();},15*60*1000);
 
 $('movie-journey-dialog').addEventListener('click',event=>{
  const dialog=event.currentTarget;if(event.target!==dialog)return;
