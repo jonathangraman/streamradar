@@ -61,3 +61,9 @@ test('offline account preferences remain queued and retry only for their owner',
  await sync.select(null);fail=false;await sync.select({id:'b'});assert.equal(writes.length,0);
  await sync.select({id:'a'});assert.equal(writes[0].user_id,'a');assert.equal(JSON.parse(storage.getItem('sr_account_preferences_v1_a')).pending,false);
 });
+
+test('daily and weekly trending ranks are merged without duplicate titles',async()=>{
+ const {mergeTrendingFeeds,trendingIndicators}=await import('../core.js');
+ const rows=mergeTrendingFeeds([{type:'tv',period:'day',results:[show]},{type:'tv',period:'week',results:[{...show,id:43},show]}],date);
+ assert.equal(rows.length,2);assert.deepEqual(rows.find(x=>x.id===42).trendRanks,{day:1,week:2});assert.equal(trendingIndicators(rows[0],date).length,2);assert.equal(trendingIndicators(rows[0],'2026-12-10').length,0);
+});
