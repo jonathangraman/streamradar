@@ -797,7 +797,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 
 /* A single noninteractive, high-contrast corner marker, without added card height. */
 .trend-poster{position:relative;display:block;min-width:0}.dashboard-poster{width:100%}.search-poster{flex:0 0 48px;width:48px;height:72px}.search-poster .no-img{width:48px;height:72px;font-size:24px}
-.trend-corner{position:absolute;z-index:3;top:6px;left:6px;display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:#10141cdb;border:1px solid #ffffff30;box-shadow:0 2px 7px #0008;line-height:1;font-size:21px;pointer-events:none}
-.card-img:has(>.trend-corner)>.poster-tags{left:44px;right:4px;top:6px;flex-wrap:wrap}.card-img:has(>.trend-corner)>.badge-wl{top:44px;left:7px}.card-img:has(>.trend-corner)>.poster-tags:has(.tag-season)~.badge-wl{top:44px}
-.search-poster .trend-corner{width:26px;height:26px;font-size:17px;top:3px;left:3px;border-radius:8px}
-@media(max-width:360px){.trend-corner{width:28px;height:28px;font-size:19px;top:4px;left:4px}.card-img:has(>.trend-corner)>.poster-tags{left:36px}.card-img:has(>.trend-corner)>.badge-wl{top:37px}}
+.trend-corner{position:absolute;z-index:3;top:6px;left:6px;display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:#10141c99;border:1px solid #ffffff1a;box-shadow:0 1px 3px #0005;line-height:1;font-size:15px;pointer-events:none}
+.card-img:has(>.trend-corner) >.poster-tags{left:35px;right:4px;top:6px;flex-wrap:wrap}.card-img:has(>.trend-corner)>.badge-wl{top:35px;left:7px}.card-img:has(>.trend-corner)>.poster-tags:has(.tag-season)~.badge-wl{top:44px}
+.search-poster .trend-corner{width:20px;height:20px;font-size:13px;top:3px;left:3px;border-radius:6px}
+@media(max-width:360px){.trend-corner{width:22px;height:22px;font-size:14px;top:4px;left:4px}.card-img:has(>.trend-corner) >.poster-tags{left:30px}.card-img:has(>.trend-corner)>.badge-wl{top:30px}}
