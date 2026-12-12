@@ -1,7 +1,12 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "public",
-  "crons": [{"path": "/api/sports-refresh", "schedule": "0 15 * * *"}],
+  "crons": [
+    {
+      "path": "/api/sports-refresh",
+      "schedule": "0 15 * * *"
+    }
+  ],
   "functions": {
     "api/ai-picks.js": {
       "maxDuration": 90
@@ -26,6 +31,14 @@
         {
           "key": "Content-Security-Policy",
           "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://image.tmdb.org https://a.espncdn.com data:; connect-src 'self' https://gdfuisnznbzwhskhxlcp.supabase.co; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=31536000"
         }
       ]
     },
