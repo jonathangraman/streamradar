@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {reconcileNbaRows,nbaTeamId} from '../api/sports.js';
+const base={league:'NBA',title:'Dallas Mavericks vs Portland Trail Blazers',start:'2026-12-13T01:00:00Z',homeTeamId:nbaTeamId('Mavericks'),awayTeamId:nbaTeamId('Trail Blazers')};
+const official={...base,id:'nba-official-1',provider:'regional',network:'KFAA',teamId:base.homeTeamId,broadcastSource:'NBA'};
+const espn={...base,id:'nba-2',provider:'regional',network:'KUNP',broadcastTeam:'Portland Trail Blazers',broadcastSource:'ESPN'};
+test('reconcile both local sides under a single official game ID',()=>{const r=reconcileNbaRows([official],[espn]);assert.equal(r.length,2);assert(r.every(x=>x.id===official.id));assert.equal(r[1].broadcastSource,'ESPN');});
+test('deduplicate same network and local team, preserve distinct national network',()=>{const r=reconcileNbaRows([official],[{...espn,network:'KFAA',broadcastTeam:'Dallas Mavericks'},{...espn,provider:'espn',network:'ESPN',national:true}]);assert.equal(r.length,2);});
+test('do not promote unknown or unscoped local broadcast or infer league pass during exclusive game',()=>{const r=reconcileNbaRows([{...official,provider:'prime',network:'Prime Video',national:true}],[{...espn,broadcastTeam:''},{...espn,provider:'leaguepass',expected:true},{...espn,provider:'unknown'}]);assert.equal(r.length,1);assert.equal(r[0].provider,'prime');});
+test('preserve games at different times and unknown source fallback',()=>{const r=reconcileNbaRows([{...official,provider:'unknown'}],[{...espn,start:'2026-12-15T01:00:00Z'}]);assert.equal(r.length,2);assert.equal(r[0].provider,'unknown');});

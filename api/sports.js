@@ -24,6 +24,39 @@ export function normalizeBroadcast(row,now=Date.now()){
 }
 
 // Official NBA public schedule schema, preview only. Do not bypass upstream access restrictions.
+// Cross-source NBA identity uses canonical league team IDs, never ESPN numeric IDs.
+const nbaTeamIds={"hawks":1610612737,"celtics":1610612738,"nets":1610612751,"hornets":1610612766,"bulls":1610612741,"cavaliers":1610612739,"pistons":1610612765,"pacers":1610612754,"heat":1610612748,"bucks":1610612749,"knicks":1610612752,"magic":1610612753,"76ers":1610612755,"raptors":1610612761,"wizards":1610612764,"mavericks":1610612742,"nuggets":1610612743,"warriors":1610612744,"rockets":1610612745,"clippers":1610612746,"lakers":1610612747,"grizzlies":1610612763,"timberwolves":1610612750,"pelicans":1610612740,"thunder":1610612760,"suns":1610612756,"blazers":1610612757,"kings":1610612758,"spurs":1610612759,"jazz":1610612762};
+export const nbaTeamId=name=>nbaTeamIds[String(name||'').trim().toLowerCase().split(/\s+/).at(-1)]||null;
+export function reconcileNbaRows(official,espn){
+ const group=rows=>{const games=new Map();for(const r of rows){if(!games.has(r.id))games.set(r.id,[]);games.get(r.id).push(r);}return [...games.values()];};
+ const identity=r=>{const [h,a]=String(r.title||'').split(/\s+vs\.?\s+/i);return [r.homeTeamId||nbaTeamId(h),r.awayTeamId||nbaTeamId(a)];};
+ const matches=(a,b)=>{const x=identity(a),y=identity(b),t=Date.parse(a.start),u=Date.parse(b.start);return x.every(Boolean)&&x[0]===y[0]&&x[1]===y[1]&&Number.isFinite(t)&&Number.isFinite(u)&&Math.abs(t-u)<=3600000;};
+ const network=r=>String(r.network||'').toUpperCase().replace(/[^A-Z0-9+]/g,'');
+ const scope=r=>r.provider==='regional'?String(r.teamId||nbaTeamId(r.broadcastTeam)||''):'';
+ const result=[],used=new Set(),groups=group(espn);
+ for(const primary of group(official)){
+  const candidates=groups.filter(g=>matches(primary[0],g[0]));
+  const secondary=candidates.length===1&&!used.has(candidates[0])?candidates[0]:[];
+  if(secondary.length)used.add(secondary);
+  const merged=primary.filter(r=>r.provider!=='unknown'&&!r.expected);
+  for(const row of secondary){
+   if(row.provider==='unknown'||row.expected)continue;
+   if(row.provider==='regional'&&!scope(row))continue; // Cannot confirm the local side.
+   if(merged.some(r=>r.provider===row.provider&&network(r)===network(row)&&scope(r)===scope(row)))continue;
+   if(merged.some(r=>r.national&&['espn','prime','peacock'].includes(r.provider))&&row.provider==='leaguepass')continue;
+   merged.push({...row,id:primary[0].id,start:primary[0].start,title:primary[0].title,homeTeamId:identity(primary[0])[0],awayTeamId:identity(primary[0])[1]});
+  }
+  const exclusive=merged.some(r=>['espn','prime','peacock'].includes(r.provider)&&r.provider!=='regional');
+  if(!exclusive&&!merged.some(r=>r.provider==='leaguepass')){
+   const expected=[...primary,...secondary].find(r=>r.provider==='leaguepass'&&r.expected);
+   if(expected)merged.push({...expected,id:primary[0].id,title:primary[0].title,start:primary[0].start});
+  }
+  result.push(...(merged.length?merged:[primary[0]]));
+ }
+ for(const rows of groups)if(!used.has(rows))result.push(...rows);
+ return result;
+}
+
 export function normalizeNbaSchedule(data,now=Date.now(),end=now+7*86400000){
  if(!Array.isArray(data?.leagueSchedule?.gameDates))throw Error('Invalid official NBA schedule');
  const out=[];
@@ -106,7 +139,7 @@ export async function collectSportsSchedule(){
  return data.events.flatMap(event=>{
  const c=event.competitions?.[0],home=c?.competitors?.find(t=>t.homeAway==='home')?.team,away=c?.competitors?.find(t=>t.homeAway==='away')?.team;
  const start=Date.parse(c?.date||event.date);if(!home?.displayName||!away?.displayName||!Number.isFinite(start)||start<Date.now()||!/^[0-9]+$/.test(String(event.id))||/cancel|postpon/i.test(c?.status?.type?.name||''))return [];
- const base={localOptions:(start>=Date.UTC(2026,9,1)&&start<Date.UTC(2027,4,1)?[home,away].map(t=>({team:t.displayName,service:nbaLocal2026[String(t.displayName).split(' ').pop().toLowerCase()]})).filter(t=>t.service):[]),homeLogo:home.logo,awayLogo:away.logo,id:'nba-'+event.id,title:home.displayName+' vs '+away.displayName,league:'NBA',region:'US',start:new Date(start).toISOString(),source:'https://www.espn.com/nba/game/_/gameId/'+event.id,broadcastSource:'ESPN'};
+ const base={homeTeamId:nbaTeamId(home.displayName),awayTeamId:nbaTeamId(away.displayName),localOptions:(start>=Date.UTC(2026,9,1)&&start<Date.UTC(2027,4,1)?[home,away].map(t=>({team:t.displayName,service:nbaLocal2026[String(t.displayName).split(' ').pop().toLowerCase()]})).filter(t=>t.service):[]),homeLogo:home.logo,awayLogo:away.logo,id:'nba-'+event.id,title:home.displayName+' vs '+away.displayName,league:'NBA',region:'US',start:new Date(start).toISOString(),source:'https://www.espn.com/nba/game/_/gameId/'+event.id,broadcastSource:'ESPN'};
  const geo=(c.geoBroadcasts||[]).filter(x=>x.region?.toLowerCase()==='us');
  const foreign=new Set((c.geoBroadcasts||[]).filter(x=>x.region&&x.region.toLowerCase()!=='us').map(x=>String(x.media?.shortName||'').toLowerCase()));
  const names=[...new Set([...geo.map(x=>x.media?.shortName),...(c.broadcasts||[]).flatMap(x=>x.names||[]),...(c.broadcast?[c.broadcast]:[])].filter(n=>typeof n==='string'&&n.trim()&&(!/^DAZN\b/i.test(n)||geo.some(x=>x.media?.shortName===n))&&(!foreign.has(n.toLowerCase())||geo.some(x=>x.media?.shortName===n))))];
@@ -120,13 +153,7 @@ export async function collectSportsSchedule(){
  await officialTask;
  const espnRows=nbaResults.flatMap(r=>r.status==='fulfilled'?r.value:[]);
  for(const result of nbaResults)if(result.status==='rejected')failed++;
- const gameKey=e=>e.title.split(/\s+vs\.?\s+/i).map(t=>t.trim().split(/\s+/).pop().toLowerCase()).join(':');
- const matches=(a,b)=>gameKey(a)===gameKey(b)&&Math.abs(Date.parse(a.start)-Date.parse(b.start))<=3600000;
- 
- const confirmed=officialRows.filter(e=>e.provider!=='unknown');
- rows.push(...confirmed);
- rows.push(...espnRows.filter(e=>!confirmed.some(o=>matches(o,e))));
- rows.push(...officialRows.filter(e=>e.provider==='unknown'&&!espnRows.some(o=>matches(o,e))));
+ rows.push(...reconcileNbaRows(officialRows,espnRows));
  const otherLeagues=await otherLeaguesTask;await nflTask;
  const leagueStatus={NFL:{status:nflStatus},NBA:{status:nbaResults.every(r=>r.status==='fulfilled')?'available':nbaResults.some(r=>r.status==='fulfilled')||officialRows.length?'partial':'unavailable'}};
  for(const [i,r] of otherLeagues.entries()){const name=['NHL','MLB'][i];leagueStatus[name]=r.status==='fulfilled'?{status:'available',games:new Set(r.value.map(e=>e.id)).size}:{status:'unavailable',reason:String(r.reason?.message||'Upstream unavailable').slice(0,100)};if(r.status==='fulfilled')rows.push(...r.value);else failed++;}
