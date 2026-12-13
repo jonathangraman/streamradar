@@ -293,7 +293,7 @@ async function loadCatalog(more=false){
         incoming=incoming.filter(item=>item&&!item._error);
       }
       if(wanted.when==='soon'){
-        incoming=incoming.map(item=>{if(item.type!=='tv')return item;const premiere=upcomingPremiere(item);return premiere?{...item,upcomingDate:premiere.date,upcomingSeason:premiere.season}:null;}).filter(Boolean);
+        incoming=incoming.map(item=>{if(item.type!=='tv')return item;const premiere=upcomingPremiere(item,shiftedDate(start,-1));return premiere?{...item,upcomingDate:premiere.date,upcomingSeason:premiere.season}:null;}).filter(Boolean);
       }
       if(wanted.kind==='standup')incoming=incoming.map(x=>({...x,keywords:{keywords:[{id:9716,name:'stand-up comedy'}]}}));
       if(wanted.kind==='movie')incoming=incoming.filter(isNarrativeMovie);
@@ -1018,7 +1018,7 @@ function renderCalendar(){
  if((!calendarLoaded||calendarCheckedDay!==today()||Date.now()-calendarCheckedAt>300000)&&!calendarBusy)void loadStreamingCalendar(true);
 }
 function addCalendarEntry(item,event){
- if(!event?.date||event.date<today()||event.date>shiftedDate(today(),90))return;
+ if(!event?.date||event.date.slice(0,7)!==calendarFilters.month)return;
  const key=[keyOf(item),event.date,event.service||'',event.kind,event.season||'',event.episode||''].join('|');
  if(!calendarEntries.some(x=>x.key===key))calendarEntries.push({...event,key,item});
 }
@@ -1029,7 +1029,7 @@ async function loadStreamingCalendar(reset=true){
  try{
   await refreshVerifiedReleases();
   const month=calendarFilters.month,start=month+'-01',end=new Date(Date.UTC(+month.slice(0,4),+month.slice(5,7),0)).toISOString().slice(0,10);
-  const range=(query,kind)=>{const q=new URLSearchParams(query);for(const k of ['primary_release_date','release_date','first_air_date','air_date']){if(q.has(k+'.gte'))q.set(k+'.gte',start);if(q.has(k+'.lte'))q.set(k+'.lte',end);}return q;};
+  const range=(query,kind)=>{const q=new URLSearchParams(query);for(const k of ['primary_release_date','release_date','first_air_date','air_date']){if(q.has(k+'.gte'))q.set(k+'.gte',start);if(q.has(k+'.lte')&&!(k==='first_air_date'&&!q.has(k+'.gte')))q.set(k+'.lte',end);}return q;};
   const movieQuery=range(futureMovieQuery({page:nextPage}),'movie');
   let failed=0;
   const movieQueries=[movieQuery,range(catalogQuery({service:'theaters',when:'now',kind:'movie',page:1})),range(catalogQuery({service:'theaters',when:'soon',kind:'movie',page:1}))];
@@ -1047,7 +1047,7 @@ async function loadStreamingCalendar(reset=true){
    if(run!==calendarRun||epoch!==accountState.epoch)return;
    try{const data=await api('/movie/'+candidate.id+'?append_to_response=release_dates'),item=normalize(data,'movie');if(run!==calendarRun||epoch!==accountState.epoch||!isEnglish(item))return;
     calendarPlans.set(item.id,{item,plan:buildReleasePlan(item)});
-    for(const event of [...movieStreamingEvents(item),...movieWindowEvents(item)])addCalendarEntry(item,event);
+    for(const event of [...movieStreamingEvents(item,'all',start,31),...movieWindowEvents(item)])addCalendarEntry(item,event);
     if(route.view==='calendar'&&Date.now()-lastCalendarPaint>=120){lastCalendarPaint=Date.now();renderCalendar();}
    }catch{failed++;}
   });
@@ -1090,7 +1090,7 @@ async function loadStreamingCalendar(reset=true){
      const premiere=upcomingPremiere(item);if(premiere)addCalendarEntry(item,{date:premiere.date,kind:'season',season:premiere.season,label:premiere.season===1?'Series premiere':'Season '+premiere.season+' premiere',service:premiere.service||affiliation,source:premiere.source||'TMDB season air date; streaming availability may vary'});
      const official=item.usSeasonPremiere;
      const airingToday=(item.seasons||[]).filter(s=>s.air_date===today()).map(s=>s.season_number);
-     const seasons=[...new Set([next?.season_number,premiere?.season,official?.date>=today()?official.season:null,...airingToday,last?.air_date===today()?last.season_number:null])].filter(n=>n>0);
+     const seasons=[...new Set([next?.season_number,premiere?.season,official?.date>=today()?official.season:null,...airingToday,...(item.seasons||[]).filter(s=>s.air_date>=start&&s.air_date<=end).map(s=>s.season_number),last?.season_number])].filter(n=>n>0);
      for(const season of seasons){
       const data=await api(`/tv/${item.id}/season/${season}`);
       if(run!==calendarRun||epoch!==accountState.epoch)return;
