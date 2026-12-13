@@ -365,7 +365,17 @@ export const verifiedUSOffers=[
 {"id":1450527,"type":"movie","service":"hulu","provider_id":15,"provider_name":"Hulu","start":"2026-12-26","reviewUntil":"2027-01-15","source":"https://press.hulu.com/schedule/"},
 {"id":1124142,"type":"movie","service":"hulu","provider_id":15,"provider_name":"Hulu","start":"2026-12-27","reviewUntil":"2027-01-15","source":"https://press.hulu.com/schedule/"},
 {id:292741,type:'tv',service:'apple',provider_id:350,provider_name:'Apple TV',start:'2026-10-30',reviewUntil:'2026-11-30',url:'https://tv.apple.com/us/show/nocturne/umc.cmc.4cfsq1juke72zutv5xp0pw3rj',source:'https://www.apple.com/tv-pr/originals/nocturne/'},{id:259909,type:'tv',season:2,service:'paramount',provider_id:2303,provider_name:'Paramount Plus Premium',start:'2026-10-30',reviewUntil:'2026-11-30',url:'https://www.paramountplus.com/shows/dexter-resurrection/',source:'https://cms-corp.paramount.com/news/dexterr-resurrection-is-back-and-the-stakes-are-killer'},{id:1458300,type:'movie',service:'netflix',provider_id:8,provider_name:'Netflix',start:'2026-11-25',reviewUntil:'2026-12-25',url:'https://www.netflix.com/title/81661161',source:'https://www.netflix.com/tudum/articles/the-mosquito-bowl'},{id:1246049,type:'movie',service:'paramount',provider_id:2616,provider_name:'Paramount Plus Essential',start:'2026-10-12',reviewUntil:'2026-11-28',url:'https://www.paramountplus.com/movies/video/ALVE01M0GJZY0XEXQ8H80T4YJ77ANF/',source:'https://www.paramountplus.com/sneak-peak/where-to-watch-luc-besson-dracula/'},{id:1236045,type:'movie',service:'netflix',provider_id:8,provider_name:'Netflix',start:'2026-10-09',reviewUntil:'2026-11-08',url:'https://www.netflix.com/title/81757047',source:'https://media.netflix.com/en/only-on-netflix/81757047'},{id:285322,type:'tv',service:'netflix',provider_id:8,provider_name:'Netflix',start:'2026-10-08',reviewUntil:'2026-11-08',url:'https://www.netflix.com/title/81652677',source:'https://www.netflix.com/tudum/below'},{id:288673,type:'tv',service:'prime',provider_id:9,provider_name:'Amazon Prime Video',start:'2026-10-07',reviewUntil:'2026-11-07',url:'https://www.primevideo.com/detail/0QHLPZ8O1W9VTEDNG03QCGAPI2'}];
-export function activeVerifiedOffers(now=today()){return verifiedUSOffers.filter(x=>x.start<=now&&now<=x.reviewUntil);}
+let dynamicVerifiedOffers=[];
+export function setDynamicVerifiedOffers(rows){
+ const providers={netflix:[8,'Netflix'],prime:[9,'Amazon Prime Video'],apple:[350,'Apple TV'],max:[1899,'HBO Max'],hulu:[15,'Hulu'],disney:[337,'Disney Plus'],peacock:[386,'Peacock Premium'],paramount:[2616,'Paramount Plus Essential']};
+ dynamicVerifiedOffers=(Array.isArray(rows)?rows:[]).filter(r=>r.confidence==='verified'&&r.media_type==='movie'&&r.season===0&&r.episode===0&&Number.isInteger(r.tmdb_id)&&r.tmdb_id>0&&Object.hasOwn(providers,r.service)&&/^\d{4}-\d{2}-\d{2}$/.test(r.release_date)&&/^\d{4}-\d{2}-\d{2}$/.test(r.review_until)&&/^https:\/\//.test(r.source_url)).map(r=>({id:r.tmdb_id,type:r.media_type,service:r.service,provider_id:providers[r.service][0],provider_name:providers[r.service][1],start:r.release_date,reviewUntil:r.review_until,source:r.source_url}));
+}
+function allVerifiedOffers(now=today()){
+ const current=dynamicVerifiedOffers.filter(x=>now<=x.reviewUntil);
+ const keys=new Set(current.map(x=>keyOf(x)+':'+x.service));
+ return [...current,...verifiedUSOffers.filter(x=>!keys.has(keyOf(x)+':'+x.service))];
+}
+export function activeVerifiedOffers(now=today()){return allVerifiedOffers(now).filter(x=>x.start<=now&&now<=x.reviewUntil);}
 export function withVerifiedUSOffers(item,offers={},now=today()){
  const verified=activeVerifiedOffers(now).filter(x=>keyOf(x)===keyOf(item));
  return {...offers,flatrate:[...(offers.flatrate||[]),...verified.filter(x=>!(offers.flatrate||[]).some(p=>p.provider_id===x.provider_id))]};
@@ -402,7 +412,7 @@ export function rankRecommendations(candidates,seeds=[],prior=new Set(),profile=
  return [...grouped.values()].sort((a,b)=>score(b)-score(a)||Number(prior.has(keyOf(a)))-Number(prior.has(keyOf(b)))||(b.vote_average||0)-(a.vote_average||0));
 }
 
-export function scheduledVerifiedReleases(now=today()){return verifiedUSOffers.filter(x=>x.start>now&&x.start<=shiftedDate(now,90)&&now<=x.reviewUntil);}
+export function scheduledVerifiedReleases(now=today()){return allVerifiedOffers(now).filter(x=>x.start>now&&x.start<=shiftedDate(now,90)&&now<=x.reviewUntil);}
 export function hasOfficialNetflixHomepage(item){
  try{const u=new URL(item.homepage);return u.protocol==='https:'&& /^(?:www\.)?netflix\.com$/.test(u.hostname)&&/^\/title\/\d+/.test(u.pathname);}catch{return false;}
 }
@@ -438,7 +448,7 @@ export function resolvedEvent(item,now=today()){
 }
 export function movieStreamingEvents(item,service='all',now=today(),days=90){
  const end=shiftedDate(now,days),events=[];
- const verified=verifiedUSOffers.filter(x=>keyOf(x)===keyOf(item)&&originalServices(service).includes(x.service)&&now<=x.reviewUntil);
+ const verified=allVerifiedOffers(now).filter(x=>keyOf(x)===keyOf(item)&&originalServices(service).includes(x.service)&&now<=x.reviewUntil);
  const verifiedServices=new Set(verified.map(x=>x.service));
  for(const release of (item.release_dates?.results||[]).find(r=>r.iso_3166_1==='US')?.release_dates||[]){
   const date=release.release_date?.slice(0,10);if(release.type!==4||date<now||date>end||!/^(\d{4}-\d{2}-\d{2})$/.test(date||'')||/\b(?:rent(?:al)?|purchase|buy|pvod|tvod|est|vod|store)\b/i.test(release.note||''))continue;
