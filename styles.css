@@ -806,3 +806,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 .rating-control.rating-inline,.compact-detail .rating-control.rating-inline{background:none;border:0;border-radius:0;padding:0;margin:4px 0 8px;min-width:0;width:100%}
 .rating-inline-row{display:flex;align-items:center;gap:8px;min-height:44px;flex-wrap:wrap}.rating-inline-label{font-size:13px;color:var(--text2);white-space:nowrap}.rating-inline-value{font-size:13px;color:#fbbf24;white-space:nowrap}.rating-inline .rating-stars{display:flex;flex:0 0 auto;gap:0;width:auto;max-width:100%}.rating-inline .rating-star{width:40px;height:44px;line-height:44px;font-size:26px;text-align:center}.rating-inline .rating-star-empty{width:40px}.rating-inline .rating-star-fill>span{display:block;width:40px;text-align:center}.rating-inline .rating-star-empty,.rating-inline .rating-star-fill{pointer-events:none}.rating-inline .rating-half{width:50%;height:44px;min-height:44px;padding:0;cursor:pointer;z-index:1}.rating-inline .rating-half:focus-visible{outline:2px solid #fff;outline-offset:-2px}.rating-inline .rating-star:has(.rating-half:hover) .rating-star-empty{color:#e5c86b}
 @media(max-width:390px){.rating-inline-row{gap:5px}.rating-inline .rating-star,.rating-inline .rating-star-empty,.rating-inline .rating-star-fill>span{width:34px}.rating-inline .rating-star{font-size:24px}.rating-inline-label,.rating-inline-value{font-size:12px}}
+
+/* Keep release stages beside the movie on phones as well as desktop. */
+@media(max-width:759px){
+ .calendar-entry.has-timeline,.timeline-movie-card{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:8px;padding:8px;align-items:center}
+ .calendar-entry.has-timeline .calendar-card-main,.timeline-movie-main{display:grid;grid-template-columns:36px minmax(0,1fr);gap:6px;align-items:center;position:relative}
+ .calendar-entry.has-timeline .calendar-poster,.timeline-movie-card .calendar-poster{width:36px;height:54px}
+ .calendar-entry.has-timeline .calendar-title,.timeline-movie-main .calendar-title{font-size:13px;min-height:0;line-height:1.25}
+ .calendar-entry.has-timeline .calendar-track-button,.timeline-movie-main .calendar-track-button{grid-column:2;justify-self:start;margin:0;min-height:28px;padding:3px 6px}
+ .timeline-movie-main p{font-size:10px;line-height:1.2}
+ .calendar-entry.has-timeline .timeline-preview,.timeline-movie-card .timeline-preview{border-top:0;border-left:1px solid #ffffff12;padding:3px 0 3px 6px;min-width:0}
+ .timeline-preview-stages{gap:2px}.timeline-preview-stage{gap:2px}.timeline-stage-icon{width:22px;height:22px}.timeline-preview-stages:before{top:11px}
+ .timeline-preview-stage strong,.timeline-preview-stage small,.timeline-stage-label{font-size:10px;line-height:1.2;overflow-wrap:anywhere}
+}
