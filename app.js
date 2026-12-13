@@ -1023,16 +1023,26 @@ function addCalendarEntry(item,event){
  if(!calendarEntries.some(x=>x.key===key))calendarEntries.push({...event,key,item});
 }
 async function loadStreamingCalendar(reset=true){
- if(calendarBusy)return;calendarBusy=true;const run=++calendarRun,epoch=accountState.epoch;calendarLoaded=true;calendarCheckedAt=Date.now();calendarCheckedDay=today();
+ if(calendarBusy&&!reset)return;calendarBusy=true;const run=++calendarRun,epoch=accountState.epoch;calendarLoaded=true;calendarCheckedAt=Date.now();calendarCheckedDay=today();
  if(reset){calendarEntries=[];calendarPlans.clear();calendarPage=0;personalGames=null;personalGamesRun++;personalGamesPending=false;}const nextPage=calendarPage+1;
  $('calendar-status').textContent='Checking release dates…';renderCalendar();
  try{
   await refreshVerifiedReleases();
-  const movieQuery=futureMovieQuery({page:nextPage});
-  const [movieData,theaterData,soonTheaterData]=await Promise.all([api('/discover/movie?'+movieQuery),api('/discover/movie?'+catalogQuery({service:'theaters',when:'now',kind:'movie',page:nextPage})),api('/discover/movie?'+catalogQuery({service:'theaters',when:'soon',kind:'movie',page:nextPage}))]);
+  const month=calendarFilters.month,start=month+'-01',end=new Date(Date.UTC(+month.slice(0,4),+month.slice(5,7),0)).toISOString().slice(0,10);
+  const range=(query,kind)=>{const q=new URLSearchParams(query);for(const k of ['primary_release_date','release_date','first_air_date','air_date']){if(q.has(k+'.gte'))q.set(k+'.gte',start);if(q.has(k+'.lte'))q.set(k+'.lte',end);}return q;};
+  const movieQuery=range(futureMovieQuery({page:nextPage}),'movie');
+  let failed=0;
+  const movieQueries=[movieQuery,range(catalogQuery({service:'theaters',when:'now',kind:'movie',page:1})),range(catalogQuery({service:'theaters',when:'soon',kind:'movie',page:1}))];
+  const allPages=async(path,query)=>{
+   const first=await api(path+'?'+query),total=Math.min(Number(first.total_pages)||1,500);
+   if(Number(first.total_pages)>500)failed++;
+   const rest=await mapLimit(Array.from({length:total-1},(_,i)=>i+2),3,async page=>{if(run!==calendarRun||epoch!==accountState.epoch)return null;const q=new URLSearchParams(query);q.set('page',String(page));try{return await api(path+'?'+q);}catch{failed++;return null;}});
+   return {results:[...(first.results||[]),...rest.flatMap(x=>x?.results||[])],total_pages:1};
+  };
+  const [movieData,theaterData,soonTheaterData]=await Promise.all(movieQueries.map(q=>allPages('/discover/movie',q)));
   if(run!==calendarRun||epoch!==accountState.epoch)return;calendarTotalPages=Math.min(Math.max(movieData.total_pages||1,theaterData.total_pages||1,soonTheaterData.total_pages||1),500);
   const corrections=[...scheduledVerifiedReleases(),...activeVerifiedOffers().filter(x=>x.season||x.start===today())],savedMovies=reset?[...library.watchlist,...library.seen].filter(x=>x.type==='movie'):[];
-  const candidates=[...new Map([...[...(movieData.results||[]),...(theaterData.results||[]),...(soonTheaterData.results||[])].map(x=>normalize(x,'movie')),...savedMovies,...corrections.filter(x=>x.type==='movie')].map(x=>[keyOf(x),x])).values()];let failed=0,lastCalendarPaint=0;
+  const candidates=[...new Map([...[...(movieData.results||[]),...(theaterData.results||[]),...(soonTheaterData.results||[])].map(x=>normalize(x,'movie')),...savedMovies,...corrections.filter(x=>x.type==='movie')].map(x=>[keyOf(x),x])).values()];let lastCalendarPaint=0;
   const moviesTask=mapLimit(candidates,4,async candidate=>{
    if(run!==calendarRun||epoch!==accountState.epoch)return;
    try{const data=await api('/movie/'+candidate.id+'?append_to_response=release_dates'),item=normalize(data,'movie');if(run!==calendarRun||epoch!==accountState.epoch||!isEnglish(item))return;
@@ -1057,13 +1067,13 @@ async function loadStreamingCalendar(reset=true){
      return data;
     }catch{failed++;return null;}
    };
-   const firstPages=await Promise.all(seriesQueries.map(loadSeriesPage));
+   const firstPages=await Promise.all(seriesQueries.map(q=>loadSeriesPage(range(q))));
    // Bound the scan and flag an incomplete calendar if the source exceeds it.
    const remainingPages=firstPages.flatMap((data,index)=>{
-    const total=Number(data?.total_pages)||1,limit=Math.min(total,6);
+    const total=Number(data?.total_pages)||1,limit=Math.min(total,500);
     if(total>limit)failed++;
     return Array.from({length:limit-1},(_,offset)=>{
-     const query=new URLSearchParams(seriesQueries[index]);query.set('page',String(offset+2));return query;
+     const query=range(seriesQueries[index]);query.set('page',String(offset+2));return query;
     });
    });
    await mapLimit(remainingPages,3,loadSeriesPage);
@@ -1396,7 +1406,7 @@ else if(a==='open-rating'){ $('rating-dialog-status').textContent='Choose a rati
 });
 $('calendar-service').innerHTML='<option value="all">All services</option><option value="mine">My services</option>'+serviceDefinitions.filter(s=>!['all','theaters'].includes(s.id)).map(s=>`<option value="${s.id}">${esc(s.label)}</option>`).join('');
 $('calendar-service').value=calendarFilters.service;
-for(const [id,field] of Object.entries(calendarControls))$(id).addEventListener('change',event=>{if(field==='stage'){setCalendarRelease(event.target.value);return;}calendarFilters[field]=event.target.value;renderCalendar();});
+for(const [id,field] of Object.entries(calendarControls))$(id).addEventListener('change',event=>{if(field==='stage'){setCalendarRelease(event.target.value);return;}calendarFilters[field]=event.target.value;if(field==='month'){void loadStreamingCalendar(true);return;}renderCalendar();});
 $('calendar-saved').addEventListener('change',event=>{calendarFilters.saved=event.target.checked;renderCalendar();});
 $('wl-more').addEventListener('click',()=>{watchPageLimit+=36;renderWatchlist();});
 for(const [id,field] of Object.entries(watchControls))$(id).addEventListener(field==='query'?'input':'change',event=>{watchFilters[field]=event.target.value;renderWatchlist();});
