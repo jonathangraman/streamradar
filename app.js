@@ -1018,7 +1018,7 @@ function renderCalendar(){
  if((!calendarLoaded||calendarCheckedDay!==today()||Date.now()-calendarCheckedAt>300000)&&!calendarBusy)void loadStreamingCalendar(true);
 }
 function addCalendarEntry(item,event){
- if(!event?.date||event.date.slice(0,7)!==calendarFilters.month)return;
+ if(!event?.date||!(event.date.slice(0,7)===calendarFilters.month||(event.date>=today()&&event.date<=shiftedDate(today(),6))))return;
  const key=[keyOf(item),event.date,event.service||'',event.kind,event.season||'',event.episode||''].join('|');
  if(!calendarEntries.some(x=>x.key===key))calendarEntries.push({...event,key,item});
 }
@@ -1067,13 +1067,13 @@ async function loadStreamingCalendar(reset=true){
      return data;
     }catch{failed++;return null;}
    };
-   const firstPages=await Promise.all(seriesQueries.map(q=>loadSeriesPage(range(q))));
+   const firstPages=await Promise.all(seriesQueries.map((q,index)=>loadSeriesPage(index===1?q:range(q))));
    // Bound the scan and flag an incomplete calendar if the source exceeds it.
    const remainingPages=firstPages.flatMap((data,index)=>{
     const total=Number(data?.total_pages)||1,limit=Math.min(total,500);
     if(total>limit)failed++;
     return Array.from({length:limit-1},(_,offset)=>{
-     const query=range(seriesQueries[index]);query.set('page',String(offset+2));return query;
+     const query=index===1?new URLSearchParams(seriesQueries[index]):range(seriesQueries[index]);query.set('page',String(offset+2));return query;
     });
    });
    await mapLimit(remainingPages,3,loadSeriesPage);
@@ -1386,7 +1386,7 @@ document.addEventListener('click',async event=>{
     else if(a==='episodes-caught-up'){const item=items.get(key);save(setEpisodeProgress(library,item,episodeItems.filter(e=>e.air_date&&e.air_date<=today()),true));renderEpisodes(item);renderDetailActions();toast('Episode progress saved.');}
     else if(a==='change-zip'){const panel=b.closest('[data-theater-scope]');panel.innerHTML=theaterPanelHTML(panel.dataset.theaterScope,true);panel.querySelector('input').focus();}
     else if(a==='detail')showRoute({view:'detail',key});else if(a==='actor')showRoute({view:'actor',id:Number(b.dataset.id)});
-    else if(a==='settings')openPersonalSettings();else if(a==='settings-account'){document.querySelector('[data-account-open]')?.click();}else if(a==='settings-about'){showRoute({view:'about'});}else if(a==='close-settings')$('personal-settings').close();else if(a==='personal-game')showRoute({view:'sports',gameId:b.dataset.gameId});else if(a==='dashboard-retry'){const node=b.closest('details');if(node)scheduleDashboard(node,true);}else if(a==='dashboard-all'){const id=b.dataset.section;if(id==='tonight'){showRoute({view:'calendar',mode:'tonight'});}else if(id==='continue'){showRoute({view:'watchlist',tab:'tracking'});}else if(id==='soon'){showRoute({view:'calendar',mode:'week'});}else if(id==='trending'){showRoute({view:'browse',mode:'trending'});}}else if(a==='personal-export')exportPersonalCalendar();else if(a==='calendar-display'){calendarDisplay=b.dataset.mode;renderCalendar();}else if(a==='calendar-mode'){calendarMode=b.dataset.mode;renderCalendar();}else if(a==='tonight'){showRoute({view:'calendar',mode:'tonight'});}else if(a==='upcoming')showRoute({view:'calendar'});else if(a==='browse-search'){showRoute({view:'browse'});$('home-search-input').focus();}else if(a==='seasonal'){when=b.dataset.season;network='all';renderServices();loadCatalog();}else if(['home','browse','watchlist','foryou','about','sports'].includes(a))showRoute({view:a});else if(a==='back')goBack();
+    else if(a==='settings')openPersonalSettings();else if(a==='settings-account'){document.querySelector('[data-account-open]')?.click();}else if(a==='settings-about'){showRoute({view:'about'});}else if(a==='close-settings')$('personal-settings').close();else if(a==='personal-game')showRoute({view:'sports',gameId:b.dataset.gameId});else if(a==='dashboard-retry'){const node=b.closest('details');if(node)scheduleDashboard(node,true);}else if(a==='dashboard-all'){const id=b.dataset.section;if(id==='tonight'){showRoute({view:'calendar',mode:'tonight'});}else if(id==='continue'){showRoute({view:'watchlist',tab:'tracking'});}else if(id==='soon'){showRoute({view:'calendar',mode:'week'});}else if(id==='trending'){showRoute({view:'browse',mode:'trending'});}}else if(a==='personal-export')exportPersonalCalendar();else if(a==='calendar-display'){calendarDisplay=b.dataset.mode;renderCalendar();}else if(a==='calendar-mode'){calendarMode=b.dataset.mode;if(['week','tonight'].includes(calendarMode)){calendarFilters.month=today().slice(0,7);void loadStreamingCalendar(true);}else renderCalendar();}else if(a==='tonight'){showRoute({view:'calendar',mode:'tonight'});}else if(a==='upcoming')showRoute({view:'calendar'});else if(a==='browse-search'){showRoute({view:'browse'});$('home-search-input').focus();}else if(a==='seasonal'){when=b.dataset.season;network='all';renderServices();loadCatalog();}else if(['home','browse','watchlist','foryou','about','sports'].includes(a))showRoute({view:a});else if(a==='back')goBack();
 else if(a==='open-rating'){ $('rating-dialog-status').textContent='Choose a rating in half-star steps. Rating also marks this title as seen.';openRatingDialog(key);}
     else if(a==='close-rating')$('rating-dialog').close();
     else if(a==='rate')rateTitle(key,Number(b.dataset.stars));
