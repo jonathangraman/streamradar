@@ -50,9 +50,9 @@ test('sports league fetches start concurrently before NFL response resolves',asy
   assert(paths.some(p=>p.includes('/football/nfl/')));
   assert(paths.some(p=>p.startsWith('api-web.nhle.com')));
   assert(paths.some(p=>p.startsWith('statsapi.mlb.com')));
-  assert.equal(paths.filter(p=>p.includes('/basketball/nba/scoreboard')).length,7);
+  assert.equal(paths.filter(p=>p.includes('/basketball/nba/scoreboard')).length,15);
   assert(paths.some(p=>p.startsWith('cdn.nba.com')));
   release();await running;assert.equal(status,200);assert.deepEqual(result.events,[]);
-  console.log('PERF: 10 independent league requests started before NFL completed');
+  console.log('PERF: 18 independent league requests started before NFL completed');
  }finally{release();globalThis.fetch=original;}
 });
