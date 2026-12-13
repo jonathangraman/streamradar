@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reconcileCalendarPremieres,movieStreamingEvents,calendarSeasonEpisodes} from '../core.js';
+import {reconcileCalendarPremieres,movieStreamingEvents,calendarSeasonEpisodes,correctAppleEpisodes} from '../core.js';
 const base={item:{type:'tv',id:1},date:'2026-12-13',season:1,service:'apple'};
 test('prefer concrete episode to broad premiere for same provider and day',()=>{const a={...base,kind:'season',label:'Series premiere'},b={...base,kind:'episode',episode:1};assert.deepEqual(reconcileCalendarPremieres([a,b]),[b]);});
 test('preserve confirmed full season drop and different providers',()=>{const a={...base,kind:'season',label:'Season 1 · All 8 episodes'},b={...base,kind:'episode',episode:1},c={...b,service:'netflix'};assert.deepEqual(reconcileCalendarPremieres([a,b,c]),[a,c]);});
@@ -16,4 +16,13 @@ test('verified episode date survives conflicting next-episode metadata',()=>{
  const episodes=[{episode_number:1,air_date:'2026-12-18',releaseSource:source},{episode_number:2,air_date:'2026-12-25'}];
  const rows=calendarSeasonEpisodes(1,2,episodes,{season_number:1,episode_number:1,air_date:'2026-12-17'});
  assert.deepEqual(rows.map(e=>e.date),['2026-12-18','2026-12-25']);assert.equal(rows[0].source,source);
+});
+
+test('Apple January premiere dates and two-episode launch are preserved',()=>{
+ for(const [id,date,total] of [[290825,'2027-01-06',8],[215528,'2027-01-22',10]]){
+ const data=correctAppleEpisodes({seasons:[{season_number:1}]},'/tv/'+id,'2026-12-13');
+ assert.equal(data.first_air_date,date);assert.equal(data.next_episode_to_air.air_date,date);
+ const season=correctAppleEpisodes({episodes:Array.from({length:total},(_,i)=>({episode_number:i+1}))},'/tv/'+id+'/season/1','2026-12-13');
+ assert.equal(season.episodes[0].air_date,date);assert.equal(season.episodes[1].air_date,date);assert.ok(season.episodes[2].air_date>date);
+ }
 });
