@@ -1,4 +1,4 @@
-import {mergeTrendingFeeds,trendingIndicators} from './core.js';
+import {applyDynamicEpisodeDates,setDynamicVerifiedOffers,mergeTrendingFeeds,trendingIndicators} from './core.js';
 import {reconcileCalendarPremieres} from './core.js';
 import {renderSports,personalSports} from './sports.js';
 import {readPersonal,savePersonal,setActivePersonal,normalizePersonal,serviceChoices,teamChoices,personalEntries,localDay} from './personalization.js';
@@ -52,7 +52,7 @@ async function api(path,options={}){
   const [name,query='']=path.split('?'),params=new URLSearchParams(query);params.set('path',name);
   params.sort();const url='/api/tmdb?'+params.toString();
   const ttl=/^\/watch\/providers\/(movie|tv)$/.test(name)?3600000:/^\/(movie|tv)\/\d+$/.test(name)?1800000:300000;
-  return cachedRequest(url,()=>json(url,options),{ttl,signal:options.signal});
+  return applyDynamicEpisodeDates(await cachedRequest(url,()=>json(url,options),{ttl,signal:options.signal}),name);
 }
 async function mapLimit(values,limit,fn){let index=0;const out=[];await Promise.all(Array.from({length:Math.min(limit,values.length)},async()=>{while(index<values.length){const i=index++;try{out[i]=await fn(values[i],i);}catch(e){out[i]={_error:e.message};}}}));return out;}
 
@@ -182,7 +182,18 @@ function loadPosterTrendIndex(){
 }
 function card(raw){const item=remember(raw);if(!item)return '';return `<button class="card" data-action="detail" data-key="${keyOf(item)}"><div class="card-img">${poster(item)}${trendIcons(item)}<div class="poster-tags">${posterTags(item)}</div>${library.watchlist.some(w=>keyOf(w)===keyOf(item))?'<span class="badge-wl" aria-label="Saved">▣</span>':''}${item.vote_average>0?`<span class="card-rating">★ ${Number(item.vote_average).toFixed(1)}</span>`:''}</div><div class="card-body"><div class="card-tags">${tags(item,'body')}</div><div class="card-title">${esc(item.title)}</div><div class="card-date">${item.type==='tv'?'Series · ':'Movie · '}${route.view==='browse'&&when==='soon'&&item.upcomingDate?'Expected':item.streamingDate?'Streaming since':item.theaterDate?'US theatrical':route.view==='browse'&&service==='theaters'?'Original release':item.date>today()?'Expected':item.type==='tv'&&activityDate(item)!==item.date?'Latest airing':item.type==='tv'?'First aired':'Released'} ${esc(formatDate((route.view==='browse'&&when==='soon'&&item.upcomingDate)||item.streamingDate||item.theaterDate||(item.type==='tv'&&item.date<=today()?activityDate(item):item.date)))}</div></div></button>`;}
 let deferredBrowse=null;
+let releaseRefreshAt=0,releaseRefreshPending;
+async function refreshVerifiedReleases(){
+ if(Date.now()-releaseRefreshAt<300000)return;
+ if(!releaseRefreshPending)releaseRefreshPending=(async()=>{
+  try{const {data,error}=await accountClient.from('verified_release_events').select('tmdb_id,media_type,service,season,episode,release_date,source_url,confidence,review_until').eq('confidence','verified').gte('review_until',today()).limit(1000);
+   if(!error&&Array.isArray(data)){setDynamicVerifiedOffers(data);releaseRefreshAt=Date.now();}
+  }catch{}finally{releaseRefreshPending=null;}
+ })();
+ return releaseRefreshPending;
+}
 async function loadCatalog(more=false){
+  if(when==='soon')await refreshVerifiedReleases();
   if(when.startsWith('season-'))return loadSeasonal(more);
   if(when==='trend-day'||when==='trend-week')return loadTrending(more);
   const request=sequence.next(),wanted={type,service,region,kind,genre,when,network,scope,reality,personalServices:service==='mine'?catalogPersonal():[],theaterFilter:service==='theaters'?$('theater-release').value||'popular':'all',theaterOrder:service==='theaters'?$('theater-order').value||'popular':'popular',page:more?(deferredBrowse?.page??page+1):1};loading=true;const serviceScope=wanted.service==='mine'?wanted.personalServices:wanted.service;
@@ -1016,6 +1027,7 @@ async function loadStreamingCalendar(reset=true){
  if(reset){calendarEntries=[];calendarPlans.clear();calendarPage=0;personalGames=null;personalGamesRun++;personalGamesPending=false;}const nextPage=calendarPage+1;
  $('calendar-status').textContent='Checking release dates…';renderCalendar();
  try{
+  await refreshVerifiedReleases();
   const movieQuery=futureMovieQuery({page:nextPage});
   const [movieData,theaterData,soonTheaterData]=await Promise.all([api('/discover/movie?'+movieQuery),api('/discover/movie?'+catalogQuery({service:'theaters',when:'now',kind:'movie',page:nextPage})),api('/discover/movie?'+catalogQuery({service:'theaters',when:'soon',kind:'movie',page:nextPage}))]);
   if(run!==calendarRun||epoch!==accountState.epoch)return;calendarTotalPages=Math.min(Math.max(movieData.total_pages||1,theaterData.total_pages||1,soonTheaterData.total_pages||1),500);
@@ -1065,7 +1077,7 @@ async function loadStreamingCalendar(reset=true){
      if(item.usSeasonPremiere)addCalendarEntry(item,{...item.usSeasonPremiere,kind:'season',label:'Season '+item.usSeasonPremiere.season+' premiere'});
      const last=item.last_episode_to_air;if(last?.air_date===today()&&last.episode_number>0)addCalendarEntry(item,{date:last.air_date,kind:'episode',season:last.season_number,episode:last.episode_number,label:`S${last.season_number} E${last.episode_number} · ${last.name||'Episode'}`,service:affiliation,source});
      const next=item.next_episode_to_air;if(next?.air_date)addCalendarEntry(item,{date:next.air_date,kind:'episode',season:next.season_number,episode:next.episode_number,label:`S${next.season_number} E${next.episode_number} · ${next.name||'Episode'}`,service:affiliation,source});
-     const premiere=upcomingPremiere(item);if(premiere)addCalendarEntry(item,{date:premiere.date,kind:'season',season:premiere.season,label:premiere.season===1?'Series premiere':'Season '+premiere.season+' premiere',service:affiliation,source:'TMDB season air date; streaming availability may vary'});
+     const premiere=upcomingPremiere(item);if(premiere)addCalendarEntry(item,{date:premiere.date,kind:'season',season:premiere.season,label:premiere.season===1?'Series premiere':'Season '+premiere.season+' premiere',service:premiere.service||affiliation,source:premiere.source||'TMDB season air date; streaming availability may vary'});
      const official=item.usSeasonPremiere;
      const airingToday=(item.seasons||[]).filter(s=>s.air_date===today()).map(s=>s.season_number);
      const seasons=[...new Set([next?.season_number,premiere?.season,official?.date>=today()?official.season:null,...airingToday,last?.air_date===today()?last.season_number:null])].filter(n=>n>0);
