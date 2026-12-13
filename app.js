@@ -271,10 +271,9 @@ async function loadCatalog(more=false){
       if(wanted.service!=='theaters'){
         incoming=await mapLimit(incoming,4,async item=>{
           if(item.type==='tv'){if(!originalMode)return item;const collection=wanted.service==='max'&&wanted.network!=='all';return (collection?(item.networks||[]).some(n=>n.id===(wanted.network==='food'?143:64)):matchesOriginalSeries(item,serviceScope))?item:null;}
-          if(wanted.when==='soon'&&matchesOriginalMovie(item,serviceScope,'soon'))return item;
           const releases=item.release_dates?.results?item.release_dates:await catalogApi('/movie/'+item.id+'/release_dates');
           const dated={...item,release_dates:releases};
-          if(wanted.when==='soon'){const event=movieStreamingEvents(dated,serviceScope,today())[0];if(event)return {...item,upcomingDate:event.date,calendarEvent:event};}
+          if(wanted.when==='soon'){const event=movieStreamingEvents(dated,serviceScope,today())[0];if(event)return {...item,upcomingDate:event.date,calendarEvent:event};if(matchesOriginalMovie(dated,serviceScope,'soon'))return dated;}
           const arrival=wanted.when==='now'?streamingArrival(dated,serviceScope,today()):null;
           return arrival?{...item,streamingDate:arrival}:(!originalMode||matchesOriginalMovie(dated,serviceScope))?item:null;
         });
