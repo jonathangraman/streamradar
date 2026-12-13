@@ -819,3 +819,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
  .timeline-preview-stages{gap:2px}.timeline-preview-stage{gap:2px}.timeline-stage-icon{width:22px;height:22px}.timeline-preview-stages:before{top:11px}
  .timeline-preview-stage strong,.timeline-preview-stage small,.timeline-stage-label{font-size:10px;line-height:1.2;overflow-wrap:anywhere}
 }
+
+@media(max-width:759px){
+ .calendar-entry.has-timeline,.timeline-movie-card{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:8px;padding:9px}
+ .calendar-entry.has-timeline .calendar-card-main,.timeline-movie-main{grid-template-columns:50px minmax(0,1fr);gap:7px}
+ .calendar-entry.has-timeline .calendar-poster,.timeline-movie-card .calendar-poster{width:50px;height:74px;grid-row:1 / span 2;align-self:center}
+ .calendar-entry.has-timeline .calendar-track-button,.timeline-movie-main .calendar-track-button{width:28px;height:28px;min-width:28px;min-height:28px;max-width:28px;padding:0;border:0;background:transparent;box-shadow:none;display:inline-grid;place-items:center;justify-self:start;align-self:start;margin:0}
+ .calendar-entry.has-timeline .calendar-track-button svg,.timeline-movie-main .calendar-track-button svg{width:15px;height:15px}
+ .calendar-entry.has-timeline .calendar-track-button[aria-pressed=true],.timeline-movie-main .calendar-track-button[aria-pressed=true]{background:transparent;color:#6ee7b7}
+ .calendar-entry.has-timeline .calendar-title,.timeline-movie-main .calendar-title{font-size:14px}
+}
