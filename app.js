@@ -1,4 +1,4 @@
-import {setDynamicVerifiedOffers,mergeTrendingFeeds,trendingIndicators} from './core.js';
+import {applyDynamicEpisodeDates,setDynamicVerifiedOffers,mergeTrendingFeeds,trendingIndicators} from './core.js';
 import {reconcileCalendarPremieres} from './core.js';
 import {renderSports,personalSports} from './sports.js';
 import {readPersonal,savePersonal,setActivePersonal,normalizePersonal,serviceChoices,teamChoices,personalEntries,localDay} from './personalization.js';
@@ -52,7 +52,7 @@ async function api(path,options={}){
   const [name,query='']=path.split('?'),params=new URLSearchParams(query);params.set('path',name);
   params.sort();const url='/api/tmdb?'+params.toString();
   const ttl=/^\/watch\/providers\/(movie|tv)$/.test(name)?3600000:/^\/(movie|tv)\/\d+$/.test(name)?1800000:300000;
-  return cachedRequest(url,()=>json(url,options),{ttl,signal:options.signal});
+  return applyDynamicEpisodeDates(await cachedRequest(url,()=>json(url,options),{ttl,signal:options.signal}),name);
 }
 async function mapLimit(values,limit,fn){let index=0;const out=[];await Promise.all(Array.from({length:Math.min(limit,values.length)},async()=>{while(index<values.length){const i=index++;try{out[i]=await fn(values[i],i);}catch(e){out[i]={_error:e.message};}}}));return out;}
 
@@ -186,7 +186,7 @@ let releaseRefreshAt=0,releaseRefreshPending;
 async function refreshVerifiedReleases(){
  if(Date.now()-releaseRefreshAt<300000)return;
  if(!releaseRefreshPending)releaseRefreshPending=(async()=>{
-  try{const {data,error}=await accountClient.from('verified_release_events').select('tmdb_id,media_type,service,season,episode,release_date,source_url,confidence,review_until').eq('confidence','verified').eq('episode',0).gte('review_until',today()).limit(1000);
+  try{const {data,error}=await accountClient.from('verified_release_events').select('tmdb_id,media_type,service,season,episode,release_date,source_url,confidence,review_until').eq('confidence','verified').gte('review_until',today()).limit(1000);
    if(!error&&Array.isArray(data)){setDynamicVerifiedOffers(data);releaseRefreshAt=Date.now();}
   }catch{}finally{releaseRefreshPending=null;}
  })();
