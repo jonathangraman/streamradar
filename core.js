@@ -370,12 +370,19 @@ export const verifiedUSOffers=[
 let dynamicVerifiedOffers=[];
 export function setDynamicVerifiedOffers(rows){
  const providers={netflix:[8,'Netflix'],prime:[9,'Amazon Prime Video'],apple:[350,'Apple TV'],max:[1899,'HBO Max'],hulu:[15,'Hulu'],disney:[337,'Disney Plus'],peacock:[386,'Peacock Premium'],paramount:[2616,'Paramount Plus Essential']};
- dynamicVerifiedOffers=(Array.isArray(rows)?rows:[]).filter(r=>r.confidence==='verified'&&((r.media_type==='movie'&&r.season===0)||(r.media_type==='tv'&&Number.isInteger(r.season)&&r.season>0))&&r.episode===0&&Number.isInteger(r.tmdb_id)&&r.tmdb_id>0&&Object.hasOwn(providers,r.service)&&/^\d{4}-\d{2}-\d{2}$/.test(r.release_date)&&/^\d{4}-\d{2}-\d{2}$/.test(r.review_until)&&/^https:\/\//.test(r.source_url)).map(r=>({id:r.tmdb_id,type:r.media_type,season:r.season||undefined,service:r.service,provider_id:providers[r.service][0],provider_name:providers[r.service][1],start:r.release_date,reviewUntil:r.review_until,source:r.source_url}));
+ dynamicVerifiedOffers=(Array.isArray(rows)?rows:[]).filter(r=>r.confidence==='verified'&&((r.media_type==='movie'&&r.season===0)||(r.media_type==='tv'&&Number.isInteger(r.season)&&r.season>0))&&Number.isInteger(r.episode)&&r.episode>=0&&(r.media_type==='tv'||r.episode===0)&&Number.isInteger(r.tmdb_id)&&r.tmdb_id>0&&Object.hasOwn(providers,r.service)&&/^\d{4}-\d{2}-\d{2}$/.test(r.release_date)&&/^\d{4}-\d{2}-\d{2}$/.test(r.review_until)&&/^https:\/\//.test(r.source_url)).map(r=>({id:r.tmdb_id,type:r.media_type,season:r.season||undefined,episode:r.episode||0,service:r.service,provider_id:providers[r.service][0],provider_name:providers[r.service][1],start:r.release_date,reviewUntil:r.review_until,source:r.source_url}));
 }
 function allVerifiedOffers(now=today()){
- const current=dynamicVerifiedOffers.filter(x=>now<=x.reviewUntil);
+ const current=dynamicVerifiedOffers.filter(x=>!x.episode&&now<=x.reviewUntil);
  const keys=new Set(current.map(x=>keyOf(x)+':'+x.service+':'+(x.season||0)));
  return [...current,...verifiedUSOffers.filter(x=>!keys.has(keyOf(x)+':'+x.service+':'+(x.season||0)))];
+}
+export function applyDynamicEpisodeDates(data,path,now=today()){
+ const match=/^\/tv\/(\d+)(?:\/season\/(\d+))?$/.exec(path);if(!match||!data)return data;
+ const records=dynamicVerifiedOffers.filter(x=>x.type==='tv'&&x.id===Number(match[1])&&x.episode>0&&now<=x.reviewUntil);
+ const fix=(ep,season)=>{if(!ep)return ep;const matches=records.filter(x=>x.season===season&&x.episode===ep.episode_number);if(!matches.length||new Set(matches.map(x=>x.start)).size!==1)return ep;return {...ep,air_date:matches[0].start,releaseSource:matches[0].source};};
+ if(match[2])return {...data,episodes:(data.episodes||[]).map(ep=>fix(ep,Number(match[2])))};
+ return {...data,last_episode_to_air:fix(data.last_episode_to_air,data.last_episode_to_air?.season_number),next_episode_to_air:fix(data.next_episode_to_air,data.next_episode_to_air?.season_number)};
 }
 export function activeVerifiedOffers(now=today()){return allVerifiedOffers(now).filter(x=>x.start<=now&&now<=x.reviewUntil);}
 export function withVerifiedUSOffers(item,offers={},now=today()){
