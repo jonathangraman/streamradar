@@ -20,7 +20,7 @@ const isNational=e=>['NHL','MLB'].includes(e.league)?e.national===true&&!e.outOf
 // a service filter selects a different broadcast row for that game.
 export function filterNationalLocal(rows,allEvents,showAll=false){
  if(showAll)return rows;
- const eligible=new Set(allEvents.filter(e=>['NBA','NHL'].includes(e.league)&&(isNational(e)||e.nbaLocal===true||e.nhlLocal===true)).map(e=>e.league+':'+e.id));
+ const eligible=new Set(allEvents.filter(e=>['NBA','NHL'].includes(e.league)&&(isNational(e)||e.nbaLocal===true||e.nhlLocal===true||e.nbaMarketUnconfirmed===true)).map(e=>e.league+':'+e.id));
  return rows.filter(e=>!['NBA','NHL'].includes(e.league)||eligible.has(e.league+':'+e.id));
 }
 const pills=rows=>{const labels=new Map();for(const e of rows){const label=providerLabel(e)+(e.delayed?' · Delayed':e.expected&&e.league!=='NFL'?' · Expected':'');if(!labels.has(label))labels.set(label,e);}return [...labels].map(([label,e])=>'<span class="sports-provider-pill">'+logoMarkup(e)+'<span>'+esc(label)+'</span></span>').join('');};
@@ -86,7 +86,8 @@ function nbaMarketMatcher(teams){
  return {matches,local:e=>e.league==='NBA'&&(matches(e.homeTeamId,e.title.split(/\s+vs\.?\s+/i)[0])||matches(e.awayTeamId,e.title.split(/\s+vs\.?\s+/i)[1]))};
 }
 export function applyNbaMarket(events,teams){
- if(!Array.isArray(teams)||!teams.length)return events;
+ if(!Array.isArray(teams))return events.map(e=>e.league==='NBA'?{...e,nbaMarketUnconfirmed:true}:e);
+ if(!teams.length)return events;
  const {matches,local}=nbaMarketMatcher(teams);
  const byGame=new Map(),out=[];
  for(const e of events){if(!local(e)){out.push(e);continue;}if(!byGame.has(e.id))byGame.set(e.id,[]);byGame.get(e.id).push(e);}
@@ -185,7 +186,7 @@ export async function renderSports(target,provider='all',gameId=null,state=null,
   if(nfl.status==='fulfilled'&&nfl.value.status==='available'&&!nfl.value.preview){nflCoverage=nfl.value;labels.push('NFL: '+nflCoverage.market+(nflCoverage.preview?' (preview)':''));}
   else labels.push(nfl.status==='fulfilled'&&nfl.value.status==='expired'?'NFL coverage expired':'NFL ZIP unconfirmed');
   if(nhl.status==='fulfilled'&&nhl.value.status==='available'&&Array.isArray(nhl.value.teams)&&nhl.value.teams.length){nhlMarket=nhl.value.teams;labels.push('NHL: '+nhlMarket.map(t=>t.name).join(', '));}else labels.push('NHL market unavailable');
-  localOnly.disabled=market===null&&!nflCoverage&&!nhlMarket&&!mlbMarket;if(run===1&&state?.localOnly&&!localOnly.disabled)localOnly.checked=true;zipStatus.textContent=localOnly.disabled?'Local coverage unavailable':'';refresh();
+  localOnly.disabled=market===null&&!nflCoverage&&!nhlMarket&&!mlbMarket;if(run===1&&state?.localOnly&&!localOnly.disabled)localOnly.checked=true;zipStatus.textContent=nbaMarket===null?'NBA market unavailable · showing all NBA games':localOnly.disabled?'Local coverage unavailable':'';refresh();
  };
  showZip();
  const saveZip=zip=>{try{localStorage.setItem(sportsZipKey,JSON.stringify(zip));localStorage.setItem('sr_theater_zip',JSON.stringify(zip));zipInput.value=zip;updateZipLabel();showZip();}catch{zipStatus.textContent='Could not save ZIP';}};
