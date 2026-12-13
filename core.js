@@ -447,6 +447,8 @@ export function eligibleCalendarSeries(item,saved=false){return saved||(matchesO
 // retain their source dates; a premiere never proves a whole-season release.
 // Official Apple release calendar, date-only (not early streaming timestamps).
 const appleSchedules=[
+ {id:290825,title:'the wanted man',premiere:'2027-01-06',total:8,source:'https://www.apple.com/tv-pr/news/2026/12/apple-tv-debuts-trailer-for-new-crime-drama-the-wanted-man/'},
+ {id:215528,title:'neuromancer',premiere:'2027-01-22',total:10,source:'https://www.apple.com/tv-pr/news/2026/07/apple-tvs-highly-anticipated-cyberpunk-series-neuromancer-hacks-into-san-diego-comic-con-with-first-ever-teaser/'},
  {id:292741,title:'nocturne',premiere:'2026-10-30',total:10,source:'https://www.apple.com/tv-pr/news/2026/07/apple-tvs-thrilling-new-crime-drama-nocturne-starring-liev-schreiber-zazie-beetz-and-stephen-graham-to-make-global-debut-on-friday-october-30/'},
  {title:'12 12 12',premiere:'2026-11-13',total:8,source:'https://www.apple.com/tv-pr/news/2026/10/apple-tv-unveils-trailer-for-gripping-heist-drama-12-12-12-starring-and-executive-produced-by-emmy-award-nominee-anthony-mackie-and-golden-globe-award-nominee-jamie-dornan/'}
 ];
