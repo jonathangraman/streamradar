@@ -43,11 +43,12 @@ export function calendarSeasonEpisodes(season, episodeCount, episodes, next, end
     }
   }
   if(next?.season_number===season&&next.episode_number>0&&next.air_date){
-    numbered.set(next.episode_number,{...numbered.get(next.episode_number),...next});
+    const existing=numbered.get(next.episode_number);
+    numbered.set(next.episode_number,existing?.releaseSource&&!next.releaseSource?{...next,...existing}:{...existing,...next});
   }
   const schedule=[...numbered.values()].sort((a,b)=>a.episode_number-b.episode_number);
   const drop=seasonDropDate(episodeCount,schedule);
-  if(drop)return [{date:drop,kind:'season',season,label:`Season ${season} · All ${episodeCount} episodes`}];
+  if(drop)return [{date:drop,kind:'season',season,label:`Season ${season} · All ${episodeCount} episodes`,...(schedule[0]?.releaseSource?{source:schedule[0].releaseSource}:{})}];
 
   const dates=new Map();
   for(const episode of schedule){
@@ -58,7 +59,7 @@ export function calendarSeasonEpisodes(season, episodeCount, episodes, next, end
   return [...dates].map(([date,group])=>{
     const [first]=group;
     const number=first.episode_number;
-    if(group.length>1)return {date,kind:'episode',season,episode:number,label:`Season ${season} · ${group.length} episodes`};
+    if(group.length>1)return {date,kind:'episode',season,episode:number,label:`Season ${season} · ${group.length} episodes`,...(group.find(e=>e.releaseSource)?{source:group.find(e=>e.releaseSource).releaseSource}:{})};
     const finale=number===episodeCount?(ended?' · Series finale':' · Season finale'):'';
     return {date,kind:'episode',season,episode:number,label:`S${season} E${number} · ${first.name||'Episode'}${finale}`,source:first.releaseSource};
   });
