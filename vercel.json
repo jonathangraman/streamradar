@@ -5,11 +5,18 @@
     {
       "path": "/api/sports-refresh",
       "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/release-refresh",
+      "schedule": "0 16 * * *"
     }
   ],
   "functions": {
     "api/ai-picks.js": {
       "maxDuration": 90
+    },
+    "api/release-refresh.js": {
+      "maxDuration": 60
     }
   },
   "headers": [
