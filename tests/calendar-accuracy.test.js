@@ -26,3 +26,10 @@ test('Apple January premiere dates and two-episode launch are preserved',()=>{
  assert.equal(season.episodes[0].air_date,date);assert.equal(season.episodes[1].air_date,date);assert.ok(season.episodes[2].air_date>date);
  }
 });
+
+test('December HBO Max and Peacock premieres use verified streaming dates',()=>{
+ for(const [id,service] of [[1403676,'max'],[1432474,'peacock']]){
+ const events=movieStreamingEvents({id,type:'movie',date:'2026-08-20',release_dates:{results:[]}},service,'2026-12-13');
+ assert.equal(events[0]?.date,'2026-12-18');assert.equal(events[0]?.service,service);
+ }
+});
