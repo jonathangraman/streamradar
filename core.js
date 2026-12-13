@@ -152,8 +152,6 @@ export function matchesReality(item,filter='exclude'){return filter==='include'|
 export const catalogBatchTarget=36;
 export const catalogScanLimit=6;
 export function isOriginalSeries(item,service){
-  const official=allVerifiedOffers(now).filter(x=>x.type==='tv'&&x.id===item.id&&x.season&&inWindow(x.start)).sort((a,b)=>a.start.localeCompare(b.start))[0];
-  if(official)return {date:official.start,season:official.season,service:official.service,source:official.source};
   const first=item.first_air_date||item.date;
   // Prime's network list can include subsequently acquired/syndicated shows.
   if(service==='prime'&&first&&first<'2013-04-19')return false;
@@ -222,6 +220,8 @@ export function catalogQuery({type='movie',service='all',when='now',network='all
 }
 export function upcomingPremiere(item,now=today()){
   const end=shiftedDate(now,90),inWindow=d=>d>now&&d<=end;
+  const official=allVerifiedOffers(now).filter(x=>x.type==='tv'&&x.id===item.id&&x.season&&inWindow(x.start)).sort((a,b)=>a.start.localeCompare(b.start))[0];
+  if(official)return {date:official.start,season:official.season,service:official.service,source:official.source};
   const first=item.first_air_date||item.date;
   if(inWindow(first))return {date:first,season:1};
   const candidates=(item.seasons||[]).filter(s=>s.season_number>1&&inWindow(s.air_date)).map(s=>({date:s.air_date,season:s.season_number}));
