@@ -186,7 +186,7 @@ let releaseRefreshAt=0,releaseRefreshPending;
 async function refreshVerifiedReleases(){
  if(Date.now()-releaseRefreshAt<300000)return;
  if(!releaseRefreshPending)releaseRefreshPending=(async()=>{
-  try{const {data,error}=await accountClient.from('verified_release_events').select('tmdb_id,media_type,service,season,episode,release_date,source_url,confidence,review_until').eq('confidence','verified').eq('media_type','movie').gte('review_until',today()).limit(1000);
+  try{const {data,error}=await accountClient.from('verified_release_events').select('tmdb_id,media_type,service,season,episode,release_date,source_url,confidence,review_until').eq('confidence','verified').eq('episode',0).gte('review_until',today()).limit(1000);
    if(!error&&Array.isArray(data)){setDynamicVerifiedOffers(data);releaseRefreshAt=Date.now();}
   }catch{}finally{releaseRefreshPending=null;}
  })();
@@ -1077,7 +1077,7 @@ async function loadStreamingCalendar(reset=true){
      if(item.usSeasonPremiere)addCalendarEntry(item,{...item.usSeasonPremiere,kind:'season',label:'Season '+item.usSeasonPremiere.season+' premiere'});
      const last=item.last_episode_to_air;if(last?.air_date===today()&&last.episode_number>0)addCalendarEntry(item,{date:last.air_date,kind:'episode',season:last.season_number,episode:last.episode_number,label:`S${last.season_number} E${last.episode_number} · ${last.name||'Episode'}`,service:affiliation,source});
      const next=item.next_episode_to_air;if(next?.air_date)addCalendarEntry(item,{date:next.air_date,kind:'episode',season:next.season_number,episode:next.episode_number,label:`S${next.season_number} E${next.episode_number} · ${next.name||'Episode'}`,service:affiliation,source});
-     const premiere=upcomingPremiere(item);if(premiere)addCalendarEntry(item,{date:premiere.date,kind:'season',season:premiere.season,label:premiere.season===1?'Series premiere':'Season '+premiere.season+' premiere',service:affiliation,source:'TMDB season air date; streaming availability may vary'});
+     const premiere=upcomingPremiere(item);if(premiere)addCalendarEntry(item,{date:premiere.date,kind:'season',season:premiere.season,label:premiere.season===1?'Series premiere':'Season '+premiere.season+' premiere',service:premiere.service||affiliation,source:premiere.source||'TMDB season air date; streaming availability may vary'});
      const official=item.usSeasonPremiere;
      const airingToday=(item.seasons||[]).filter(s=>s.air_date===today()).map(s=>s.season_number);
      const seasons=[...new Set([next?.season_number,premiere?.season,official?.date>=today()?official.season:null,...airingToday,last?.air_date===today()?last.season_number:null])].filter(n=>n>0);
