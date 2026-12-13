@@ -1,0 +1,4 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {discoverReleaseCandidates} from '../lib/release-discovery.js';
+test('provider discovery searches TMDB but never approves unconfirmed access',async()=>{const html='<script type="application/ld+json">'+JSON.stringify({'@type':'Movie',name:'Example',releasedEvent:{startDate:'2027-04-01',location:{addressCountry:'US'}}})+'</script>';const rows=await discoverReleaseCandidates({services:['apple','netflix'],token:'test',fetcher:async url=>String(url).includes('api.themoviedb.org')?Response.json({results:[{id:1,title:'Example',release_date:'2027-04-01'}]}):String(url).includes('apple.com')?new Response(html):new Response('',{status:503})});assert.equal(rows[0].candidates[0].possibleMatches[0].id,1);assert.equal(rows[0].candidates[0].match.status,'review');assert.equal(rows[1].status,'unavailable');});
