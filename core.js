@@ -354,6 +354,9 @@ export function matchesBrowseGenre(item,genre){const f=browseGenreFilter(genre,i
 // The Mosquito Bowl: Netflix announcement checked 2026-10-30; include even when discovery ranks it beyond the initial page.
 // Nocturne US availability: Apple TV Press and the US title page, checked 2026-10-30.
 export const verifiedUSOffers=[
+{"id":1403676,"type":"movie","service":"max","provider_id":1899,"provider_name":"HBO Max","start":"2026-12-18","reviewUntil":"2027-01-15","source":"https://press.wbd.com/us/brands/hbo-max/media-releases"},
+{"id":1432474,"type":"movie","service":"peacock","provider_id":386,"provider_name":"Peacock Premium","start":"2026-12-18","reviewUntil":"2027-01-15","source":"https://www.peacocktv.com/blog/what-to-watch-new-on-peacock"},
+
 {"id":1010755,"type":"movie","service":"prime","provider_id":9,"provider_name":"Amazon Prime Video","start":"2026-12-14","reviewUntil":"2027-01-15","source":"https://www.aboutamazon.com/news/entertainment/prime-video-december-films-shows-sports-2026"},
 {"id":1368314,"type":"movie","service":"prime","provider_id":9,"provider_name":"Amazon Prime Video","start":"2026-12-21","reviewUntil":"2027-01-15","source":"https://www.aboutamazon.com/news/entertainment/prime-video-december-films-shows-sports-2026"},
 {"id":1405769,"type":"movie","service":"prime","provider_id":9,"provider_name":"Amazon Prime Video","start":"2026-12-21","reviewUntil":"2027-01-15","source":"https://www.aboutamazon.com/news/entertainment/prime-video-december-films-shows-sports-2026"},
