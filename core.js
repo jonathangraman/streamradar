@@ -426,11 +426,13 @@ export function resolvedEvent(item,now=today()){
 }
 export function movieStreamingEvents(item,service='all',now=today(),days=90){
  const end=shiftedDate(now,days),events=[];
+ const verified=verifiedUSOffers.filter(x=>keyOf(x)===keyOf(item)&&originalServices(service).includes(x.service)&&now<=x.reviewUntil);
+ const verifiedServices=new Set(verified.map(x=>x.service));
  for(const release of (item.release_dates?.results||[]).find(r=>r.iso_3166_1==='US')?.release_dates||[]){
   const date=release.release_date?.slice(0,10);if(release.type!==4||date<now||date>end||!/^(\d{4}-\d{2}-\d{2})$/.test(date||'')||/\b(?:rent(?:al)?|purchase|buy|pvod|tvod|est|vod|store)\b/i.test(release.note||''))continue;
-  for(const id of originalServices(service)){const name=id==='prime'?/\b(?:amazon prime(?: video)?|prime video)\b/i:id==='apple'?/\bapple tv\s*(?:\+|plus)/i:movieOriginalEvidence[id]?.name;if(name?.test(release.note||''))events.push({date,kind:'streaming',service:id,label:'Streaming premiere',source:'TMDB service-named US digital release'});}
+  for(const id of originalServices(service)){const name=id==='prime'?/\b(?:amazon prime(?: video)?|prime video)\b/i:id==='apple'?/\bapple tv\s*(?:\+|plus)/i:movieOriginalEvidence[id]?.name;if(!verifiedServices.has(id)&&name?.test(release.note||''))events.push({date,kind:'streaming',service:id,label:'Streaming premiere',source:'TMDB service-named US digital release'});}
  }
- for(const entry of verifiedUSOffers.filter(x=>keyOf(x)===keyOf(item)&&originalServices(service).includes(x.service)&&x.start>=now&&x.start<=end))events.push({date:entry.start,kind:'streaming',service:entry.service,label:'Streaming premiere',source:entry.source||entry.url});
+ for(const entry of verified.filter(x=>x.start>=now&&x.start<=end))events.push({date:entry.start,kind:'streaming',service:entry.service,label:'Streaming premiere',source:entry.source||entry.url});
  return [...new Map(events.map(e=>[e.date+':'+e.service,e])).values()].sort((a,b)=>a.date.localeCompare(b.date));
 }
 export function futureMovieQuery(options={},now=today()){
