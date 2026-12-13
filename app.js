@@ -1,4 +1,4 @@
-import {mergeTrendingFeeds,trendingIndicators} from './core.js';
+import {setDynamicVerifiedOffers,mergeTrendingFeeds,trendingIndicators} from './core.js';
 import {reconcileCalendarPremieres} from './core.js';
 import {renderSports,personalSports} from './sports.js';
 import {readPersonal,savePersonal,setActivePersonal,normalizePersonal,serviceChoices,teamChoices,personalEntries,localDay} from './personalization.js';
@@ -182,7 +182,18 @@ function loadPosterTrendIndex(){
 }
 function card(raw){const item=remember(raw);if(!item)return '';return `<button class="card" data-action="detail" data-key="${keyOf(item)}"><div class="card-img">${poster(item)}${trendIcons(item)}<div class="poster-tags">${posterTags(item)}</div>${library.watchlist.some(w=>keyOf(w)===keyOf(item))?'<span class="badge-wl" aria-label="Saved">▣</span>':''}${item.vote_average>0?`<span class="card-rating">★ ${Number(item.vote_average).toFixed(1)}</span>`:''}</div><div class="card-body"><div class="card-tags">${tags(item,'body')}</div><div class="card-title">${esc(item.title)}</div><div class="card-date">${item.type==='tv'?'Series · ':'Movie · '}${route.view==='browse'&&when==='soon'&&item.upcomingDate?'Expected':item.streamingDate?'Streaming since':item.theaterDate?'US theatrical':route.view==='browse'&&service==='theaters'?'Original release':item.date>today()?'Expected':item.type==='tv'&&activityDate(item)!==item.date?'Latest airing':item.type==='tv'?'First aired':'Released'} ${esc(formatDate((route.view==='browse'&&when==='soon'&&item.upcomingDate)||item.streamingDate||item.theaterDate||(item.type==='tv'&&item.date<=today()?activityDate(item):item.date)))}</div></div></button>`;}
 let deferredBrowse=null;
+let releaseRefreshAt=0,releaseRefreshPending;
+async function refreshVerifiedReleases(){
+ if(Date.now()-releaseRefreshAt<300000)return;
+ if(!releaseRefreshPending)releaseRefreshPending=(async()=>{
+  try{const {data,error}=await accountClient.from('verified_release_events').select('tmdb_id,media_type,service,season,episode,release_date,source_url,confidence,review_until').eq('confidence','verified').eq('media_type','movie').gte('review_until',today()).limit(1000);
+   if(!error&&Array.isArray(data)){setDynamicVerifiedOffers(data);releaseRefreshAt=Date.now();}
+  }catch{}finally{releaseRefreshPending=null;}
+ })();
+ return releaseRefreshPending;
+}
 async function loadCatalog(more=false){
+  if(when==='soon')await refreshVerifiedReleases();
   if(when.startsWith('season-'))return loadSeasonal(more);
   if(when==='trend-day'||when==='trend-week')return loadTrending(more);
   const request=sequence.next(),wanted={type,service,region,kind,genre,when,network,scope,reality,personalServices:service==='mine'?catalogPersonal():[],theaterFilter:service==='theaters'?$('theater-release').value||'popular':'all',theaterOrder:service==='theaters'?$('theater-order').value||'popular':'popular',page:more?(deferredBrowse?.page??page+1):1};loading=true;const serviceScope=wanted.service==='mine'?wanted.personalServices:wanted.service;
@@ -1016,6 +1027,7 @@ async function loadStreamingCalendar(reset=true){
  if(reset){calendarEntries=[];calendarPlans.clear();calendarPage=0;personalGames=null;personalGamesRun++;personalGamesPending=false;}const nextPage=calendarPage+1;
  $('calendar-status').textContent='Checking release dates…';renderCalendar();
  try{
+  await refreshVerifiedReleases();
   const movieQuery=futureMovieQuery({page:nextPage});
   const [movieData,theaterData,soonTheaterData]=await Promise.all([api('/discover/movie?'+movieQuery),api('/discover/movie?'+catalogQuery({service:'theaters',when:'now',kind:'movie',page:nextPage})),api('/discover/movie?'+catalogQuery({service:'theaters',when:'soon',kind:'movie',page:nextPage}))]);
   if(run!==calendarRun||epoch!==accountState.epoch)return;calendarTotalPages=Math.min(Math.max(movieData.total_pages||1,theaterData.total_pages||1,soonTheaterData.total_pages||1),500);
