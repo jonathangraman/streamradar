@@ -1,3 +1,4 @@
+import {applyOfficialNflCorrections} from '../lib/nfl-official-corrections.js';
 import {loadNflFeeds} from '../lib/nfl-feed-store.js';
 import {reconcileNflBroadcasts} from '../lib/nfl-broadcast-reconcile.js';
 import {protectApi} from '../lib/api-guard.js';
@@ -123,7 +124,7 @@ export async function collectSportsSchedule(){
  const mapped=names.flatMap(network=>{const n=network.trim();const upper=n.toUpperCase();
  const provider=({CBS:'paramount',FOX:'fox',NBC:'peacock',ESPN:'espn',ABC:'espn','ESPN/ABC':'espn','ABC/ESPN':'espn','ESPN+':'espn','ESPN2':'espn','PRIME VIDEO':'prime','AMAZON PRIME VIDEO':'prime','AMAZON PRIME':'prime','NETFLIX':'netflix','PEACOCK':'peacock','NFL NETWORK':'nflplus','NFLN':'nflplus'})[upper];
  if(!provider)return [];
- return [{...base,provider,network:n,expected:false,availability:provider==='paramount'?'Regional · local CBS':provider==='fox'?'Regional · local FOX':provider==='nflplus'?'Check eligible plan and device':provider==='espn'?'Check eligible ESPN plan':'National · check subscription'}];});
+ return [{...base,provider,network:n,expected:false,...(provider==='nflplus'&&{national:true}),availability:provider==='paramount'?'Regional · local CBS':provider==='fox'?'Regional · local FOX':provider==='nflplus'?'National · check eligible plan and device':provider==='espn'?'Check eligible ESPN plan':'National · check subscription'}];});
  rows.push(...(mapped.length?mapped:[{...base,provider:'unknown',availability:'Broadcast not yet confirmed'}]));
  }
  }catch{failed++;nflStatus='unavailable';}})();
@@ -178,7 +179,8 @@ export async function collectSportsSchedule(){
   if(row.provider!=='unknown'||!record?.network||!providerByNetwork[record.network])continue;
   rows.push({...row,provider:providerByNetwork[record.network],network:record.network,expected:false,availability:['CBS','FOX'].includes(record.network)?'Regional broadcast':'Check subscription',broadcastSource:'Verified NFL feed',networkSources:record.networkSources,networkCrossVerified:record.networkCrossVerified});
  }
- const events=[...new Map(rows.filter(e=>e.provider!=='unknown'||!rows.some(x=>x.id===e.id&&x.provider!=='unknown')).map(e=>[e.id+':'+e.provider+(['regional','other'].includes(e.provider)||['NBA','NHL','MLB'].includes(e.broadcastSource)?':'+(e.network||'')+':'+(e.teamId||e.broadcastTeam||''):''),e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
+ const correctedRows=applyOfficialNflCorrections(rows);
+ const events=[...new Map(correctedRows.filter(e=>e.provider!=='unknown'||!correctedRows.some(x=>x.id===e.id&&x.provider!=='unknown')).map(e=>[e.id+':'+e.provider+(['regional','other'].includes(e.provider)||['NBA','NHL','MLB'].includes(e.broadcastSource)?':'+(e.network||'')+':'+(e.teamId||e.broadcastTeam||''):''),e])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
  for(const name of ['NFL','NBA'])leagueStatus[name].games=new Set(events.filter(e=>e.league===name).map(e=>e.id)).size;
  const nbaConfirmed=new Set(events.filter(e=>e.league==='NBA'&&e.network&&!e.expected&&e.provider!=='unknown').map(e=>e.id));
  leagueStatus.NBA.broadcastsMissing=leagueStatus.NBA.games-nbaConfirmed.size;
@@ -213,3 +215,4 @@ async function handler(req,res){
 }
 
 export default protectApi('sports',handler);
+

@@ -18,12 +18,21 @@ test('sports counts unique games, no games is not a failure, and partial feed fa
  assert.equal(assessSports({...data,partial:true},now)[0].status,'fail');
  assert.equal(assessSports({...data,partial:true,schedulePartial:false},now)[0].status,'warn');
 });
-test('NFL expiry fails only when a regional game is in the monitoring window',()=>{
- const sports={events:[{league:'NFL',provider:'fox',start:'2026-12-13T18:00:00Z'}]};
+test('NFL regional health selects the correct Sunday and distinguishes missing publication from broken feed',()=>{
+ const sports={events:[{league:'NFL',provider:'fox',espnEventId:'123',start:'2026-12-13T18:00:00Z'}]};
+ const reviewed={status:'available',date:'2026-12-13',expiresAt:'2026-12-14T05:00:00Z',complete:{cbs:true,fox:true},assignments:[{espnId:'123',network:'fox'}]};
  assert.equal(assessNflCoverage({status:'expired'},sports,now).status,'fail');
- assert.equal(assessNflCoverage({status:'available',preview:true,expiresAt:'2026-12-14T05:00:00Z'},sports,now).status,'fail');
+ assert.equal(assessNflCoverage({...reviewed,preview:true},sports,now).status,'fail');
  assert.equal(assessNflCoverage({status:'expired'},{events:[]},now).status,'warn');
- assert.equal(assessNflCoverage({status:'available',expiresAt:'2026-12-14T05:00:00Z',assignments:[{}]},sports,now).status,'pass');
+ assert.equal(assessNflCoverage(reviewed,sports,now).status,'pass');
+ assert.equal(assessNflCoverage({...reviewed,date:'2026-12-20',expiresAt:'2026-12-21T05:00:00Z'},sports,now).status,'fail');
+ assert.equal(assessNflCoverage({...reviewed,assignments:[{espnId:'456',network:'fox'}]},sports,now).status,'fail');
+ assert.equal(assessNflCoverage({status:'unknown',coverageState:'review-required'},sports,now).status,'warn');
+ assert.equal(assessNflCoverage({status:'unknown',coverageState:'awaiting-publication'},sports,Date.parse('2026-12-13T10:00:00Z')).status,'fail');
+ assert.equal(assessNflCoverage({status:'unknown',coverageState:'provider-unavailable'},sports,now).status,'fail');
+ assert.equal(assessNflCoverage(null,sports,now).status,'fail');
+ assert.equal(assessNflCoverage({...reviewed,complete:{fox:true}},sports,now).status,'warn');
+ assert.equal(assessNflCoverage({status:'unknown',coverageState:'not-configured'},sports,now).status,'warn');
 });
 test('expired corrections with matching live subscription do not trigger false alerts',()=>{
  const e={type:'movie',id:123,service:'netflix',reviewUntil:'2026-12-01'};
@@ -51,3 +60,4 @@ test('missing broadcast diagnostics identify exact games and expected-only cover
  assert.equal(rows.find(r=>r.name==='NBA schedule').status,'warn');assert.match(rows.find(r=>r.name==='NBA missing broadcast nba-1').detail,/Example game/);
  assert.equal(rows.some(r=>r.name==='NBA missing broadcast nba-2'),false);
 });
+
