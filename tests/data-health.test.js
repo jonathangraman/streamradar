@@ -61,3 +61,14 @@ test('missing broadcast diagnostics identify exact games and expected-only cover
  assert.equal(rows.some(r=>r.name==='NBA missing broadcast nba-2'),false);
 });
 
+
+test('NFL rollover health detects old games instead of silently counting only upcoming games',()=>{
+ const t=Date.parse('2026-12-15T14:00:00Z');
+ const last={id:'old-week',league:'NFL',provider:'fox',network:'FOX',start:'2026-12-15T01:15:00Z',nflGameState:'post'};
+ const next={...last,id:'next-week',start:'2026-12-18T01:15:00Z',nflGameState:'pre'};
+ const result=events=>assessSports({events,fetchedAt:new Date(t).toISOString()},t).find(r=>r.name==='NFL week rollover');
+ assert.equal(result([last,next]).status,'fail');
+ assert.match(result([last,next]).detail,/1 previous-week games remain/);
+ assert.equal(result([next]).status,'pass');
+ assert.equal(result([{...last,nflGameState:'in'},next]).status,'pass');
+});

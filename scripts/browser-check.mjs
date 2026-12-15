@@ -271,7 +271,8 @@ const nflGame={...stars,id:'nfl-next-week',espnEventId:'12345',title:'Dallas Cow
  league:'NFL',provider:'fox',network:'FOX',source:'https://www.espn.com/nfl/game/_/gameId/12345',start:nflSunday.toISOString(),
  broadcastCrew:{playByPlay:'Sample Play By Play',analyst:'Sample Analyst',source:'Programming Insider / Awful Announcing',crossVerified:true}};
 const outOfMarketGame={...nflGame,id:'nfl-out-of-market',espnEventId:'67890',title:'Green Bay Packers vs Chicago Bears'};
-await nflPage.route('**/api/sports',r=>r.fulfill({json:{events:[nflGame,outOfMarketGame,stars]}}));
+const oldNflGame={...nflGame,id:'nfl-previous-week',espnEventId:'98765',start:new Date(Date.now()-14*86400000).toISOString(),nflGameState:'post'};
+await nflPage.route('**/api/sports',r=>r.fulfill({json:{events:[oldNflGame,nflGame,outOfMarketGame,stars]}}));
 await nflPage.route('**/api/nfl-coverage?*',r=>{
  const zip=new URL(r.request().url()).searchParams.get('zip');
  const week={status:'available',date:nflDate,expiresAt:new Date(nflSunday.getTime()+86400000).toISOString(),market:'Dallas–Fort Worth',
@@ -282,6 +283,7 @@ await nflPage.goto(base+'/#sports');
 if(await nflPage.locator('[data-sport-provider]').isHidden())await nflPage.locator('[data-sports-filter-toggle]').click();await nflPage.locator('[data-sport-provider]').selectOption('all');
 const nflCard=nflPage.locator('[data-game-details="nfl-next-week"]');
 await nflCard.waitFor();
+assert.equal(await nflPage.locator('[data-game-details="nfl-previous-week"]').count(),0,'Completed NFL games from previous weeks must not appear');
 assert.equal(await nflPage.locator('[data-sport-league]').inputValue(),'NFL');
 assert.equal(await nflPage.locator('[data-game-details="nhl-test-dal"]').count(),0);
 assert.match(await nflCard.innerText(),/Sample Play By Play/);
