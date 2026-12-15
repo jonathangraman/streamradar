@@ -373,6 +373,10 @@ export function matchesBrowseGenre(item,genre){const f=browseGenreFilter(genre,i
 // The Mosquito Bowl: Netflix announcement checked 2026-10-30; include even when discovery ranks it beyond the initial page.
 // Nocturne US availability: Apple TV Press and the US title page, checked 2026-10-30.
 export const verifiedUSOffers=[
+{"id":1812061,"type":"movie","service":"paramount","provider_id":2616,"provider_name":"Paramount Plus Essential","start":"2026-12-15","reviewUntil":"2027-01-15","source":"https://www.paramountpressexpress.com/paramount-plus/pages/streaming-soon-on-paramount"},
+{"id":296244,"type":"tv","season":1,"service":"paramount","provider_id":2616,"provider_name":"Paramount Plus Essential","start":"2026-12-18","reviewUntil":"2027-01-15","source":"https://www.paramountpressexpress.com/paramount-plus/pages/streaming-soon-on-paramount"},
+{"id":343816,"type":"tv","season":1,"service":"disney","provider_id":337,"provider_name":"Disney Plus","start":"2026-12-26","reviewUntil":"2027-01-15","source":"https://press.disneyplus.com/news/next-on-disney-plus-december-2026"},
+
 {"id":1403676,"type":"movie","service":"max","provider_id":1899,"provider_name":"HBO Max","start":"2026-12-18","reviewUntil":"2027-01-15","source":"https://press.wbd.com/us/brands/hbo-max/media-releases"},
 {"id":1432474,"type":"movie","service":"peacock","provider_id":386,"provider_name":"Peacock Premium","start":"2026-12-18","reviewUntil":"2027-01-15","source":"https://www.peacocktv.com/blog/what-to-watch-new-on-peacock"},
 
