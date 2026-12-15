@@ -1,7 +1,7 @@
 import {MLB_LOOKUP,MLB_TEAMS,readMlbMarket,saveMlbMarket,clearMlbMarket,applyMlbMarket} from './mlb-market.js';
 import {readPersonal,favoriteGame,groupFavoriteGames} from './personalization.js';
 import {escapeHTML as esc} from './core.js';
-const nflSourceNames={coverage:'NFL Coverage Maps',insider:'Programming Insider',awful:'Awful Announcing'};
+const nflSourceNames={nfl:'NFL',coverage:'NFL Coverage Maps',insider:'Programming Insider',awful:'Awful Announcing'};
 export const leagues=['NFL','NBA','NHL','MLB'];
 export const providers={netflix:'Netflix',prime:'Prime Video',peacock:'Peacock',paramount:'Paramount+',apple:'Apple TV',max:'HBO Max',disney:'Disney/Hulu',espn:'ESPN',youtube:'YouTube',fox:'FOX One',nflplus:'NFL+',sundayticket:'NFL Sunday Ticket',leaguepass:'NBA League Pass',nbatv:'NBA TV',nhln:'NHL Network',mlbtv:'MLB.TV',mlbnetwork:'MLB Network',regional:'Regional TV',other:'Other broadcasts'};
 export function selectSports(events,{league='all',provider='all',now=Date.now()}={}){
@@ -15,7 +15,7 @@ const providerLabel=e=>{const p=providers[e.provider]||(e.league==='NBA'?'Broadc
 // Provider artwork from the existing TMDB US watch-provider catalog. Unsupported services retain text.
 const serviceLogos={netflix:'rK1KljqmbvO9HQa1PBFLILWah72',prime:'gMZdpavHmxFNnLpMHwVxfqeux2g',apple:'v9SnyvYt0U3KGgBH3Sbh3z4yODe',disney:'5eZ872CghnHFLB1j8grszbrx0dx',paramount:'4N4BMd0Mm0kHAmF7RZgL5lW3cwc',peacock:'a1UIdq5BrkcAxnxcUhFsNbXnxeu',max:'skypuy7SXuugIQeYg0IglmzoKaS',fox:'4ZP1ns91pBkc90BOGmLBFKWeta1',youtube:'5Maob4o5w8oZnNeYpCDyVFD3M7X'};
 const logoMarkup=e=>{const slug=e.provider==='disney'&&/hulu/i.test(e.network||'')?'44uAnmSqvA4yBOdbPWN8YgQHjWm':e.provider==='youtube'&&/youtube tv/i.test(e.network||'')?'48bVXEIyCLSL9pZUQ7gB9ToyWto':serviceLogos[e.provider];return slug?'<img class="sports-service-logo" src="https://image.tmdb.org/t/p/w92/'+slug+'.png" alt="" loading="lazy" width="40" height="40">':'';};
-const isNational=e=>['NHL','MLB'].includes(e.league)?e.national===true&&!e.outOfMarket:e.league==='NBA'&&typeof e.national==='boolean'?e.national&&e.provider!=='leaguepass'&&!e.delayed:e.league==='NFL'?['prime','peacock','espn','netflix'].includes(e.provider)&&!/regional/i.test(e.availability||''):e.league==='NBA'&&['prime','peacock','espn','nbatv'].includes(e.provider)&&!/regional/i.test(e.availability||'');
+const isNational=e=>['NHL','MLB'].includes(e.league)?e.national===true&&!e.outOfMarket:e.league==='NBA'&&typeof e.national==='boolean'?e.national&&e.provider!=='leaguepass'&&!e.delayed:e.league==='NFL'?(e.national===true||['prime','peacock','espn','netflix'].includes(e.provider))&&!/regional/i.test(e.availability||''):e.league==='NBA'&&['prime','peacock','espn','nbatv'].includes(e.provider)&&!/regional/i.test(e.availability||'');
 // Apply the default at game level so a national game is retained even when
 // a service filter selects a different broadcast row for that game.
 export function filterNationalLocal(rows,allEvents,showAll=false){
@@ -33,6 +33,7 @@ export function applyNflCoverage(events,coverage,now=Date.now()){
  for(const e of events){if(e.league!=='NFL')continue;if(!groups.has(e.id))groups.set(e.id,[]);groups.get(e.id).push(e);}
  const replacements=new Map();
  const network=e=>/^CBS$/i.test(e.network||'')?'cbs':/^FOX$/i.test(e.network||'')?'fox':e.provider==='paramount'?'cbs':e.provider==='fox'?'fox':null;
+ const slateConfirmed=coverage.assignments.every(a=>events.some(e=>e.league==='NFL'&&e.espnEventId===a.espnId&&typeof e.start==='string'&&e.start.slice(0,10)===coverage.date&&network(e)===a.network));
  for(const [id,rows] of groups){
   const e=rows[0],stamp=Date.parse(e.start);
   if(!Number.isFinite(stamp)||e.start.slice(0,10)!==coverage.date||rows.some(isNational))continue;
@@ -49,7 +50,7 @@ export function applyNflCoverage(events,coverage,now=Date.now()){
   if(assignment)continue;
   const networks=[...new Set(rows.map(network).filter(Boolean))];
   // Only classify out-of-market when the schedule has an exact ESPN game ID.
-  if(networks.length!==1||coverage.complete?.[networks[0]]!==true||!rows.some(r=>r.espnEventId))continue;
+  if(!slateConfirmed||networks.length!==1||coverage.complete?.[networks[0]]!==true||!rows.some(r=>r.espnEventId))continue;
   const provider=networks[0]==='cbs'?'paramount':'fox';
   const original=rows.find(x=>x.provider===provider);
   if(!original||rows.some(x=>!network(x)&&!['unknown','sundayticket','nflplus'].includes(x.provider)))continue;
@@ -207,3 +208,4 @@ export async function renderSports(target,provider='all',gameId=null,state=null,
  refresh=render;allGames.addEventListener('click',()=>{showAll=!showAll;if(showAll){svc.value='all';favoritesOnly=false;favorites.setAttribute('aria-pressed','false');favorites.classList.remove('on');localOnly.checked=false;}syncAllGames();render();});favorites.addEventListener('click',()=>{favoritesOnly=!favoritesOnly;favorites.setAttribute('aria-pressed',String(favoritesOnly));favorites.classList.toggle('on',favoritesOnly);render();});localOnly.addEventListener('change',render);league.addEventListener('change',render);svc.addEventListener('change',render);const game=gameId&&events.find(e=>e.id===gameId);if(game&&!state){league.value=game.league;syncLeaguePills();toggleMlbSettings();syncAllGames();}render();if(game)details(game);
  }catch{out.innerHTML='<div class="empty"><p>Sports schedule unavailable.</p><button type="button" class="text-button" data-retry-sports>Try again</button></div>';out.querySelector('[data-retry-sports]').onclick=()=>renderSports(target,provider,gameId,state,openDialog);}
 }
+
