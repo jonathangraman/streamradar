@@ -1,11 +1,12 @@
 import {MLB_LOOKUP,MLB_TEAMS,readMlbMarket,saveMlbMarket,clearMlbMarket,applyMlbMarket} from './mlb-market.js';
 import {readPersonal,favoriteGame,groupFavoriteGames} from './personalization.js';
-import {escapeHTML as esc} from './core.js';
+import {escapeHTML as esc,isNflScheduleVisible,nflViewingWeek} from './core.js';
 const nflSourceNames={nfl:'NFL',coverage:'NFL Coverage Maps',insider:'Programming Insider',awful:'Awful Announcing'};
 export const leagues=['NFL','NBA','NHL','MLB'];
 export const providers={netflix:'Netflix',prime:'Prime Video',peacock:'Peacock',paramount:'Paramount+',apple:'Apple TV',max:'HBO Max',disney:'Disney/Hulu',espn:'ESPN',youtube:'YouTube',fox:'FOX One',nflplus:'NFL+',sundayticket:'NFL Sunday Ticket',leaguepass:'NBA League Pass',nbatv:'NBA TV',nhln:'NHL Network',mlbtv:'MLB.TV',mlbnetwork:'MLB Network',regional:'Regional TV',other:'Other broadcasts'};
 export function selectSports(events,{league='all',provider='all',now=Date.now()}={}){
- return events.filter(e=>e&&typeof e.title==='string'&&leagues.includes(e.league)&&(Object.hasOwn(providers,e.provider)||e.provider==='unknown')&&e.region==='US'&&typeof e.source==='string'&&e.source.startsWith('https://')&&Number.isFinite(Date.parse(e.start))&&(e.league==='NFL'||Date.parse(e.start)>=now)&&(league==='all'||e.league===league)&&(provider==='all'||e.provider===provider)).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
+ const week=nflViewingWeek(now);
+ return events.filter(e=>e&&typeof e.title==='string'&&leagues.includes(e.league)&&(Object.hasOwn(providers,e.provider)||e.provider==='unknown')&&e.region==='US'&&typeof e.source==='string'&&e.source.startsWith('https://')&&Number.isFinite(Date.parse(e.start))&&(e.league==='NFL'?isNflScheduleVisible(e,now,week):Date.parse(e.start)>=now)&&(league==='all'||e.league===league)&&(provider==='all'||e.provider===provider)).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
 }
 const nflTeams={cardinals:'ari',falcons:'atl',ravens:'bal',bills:'buf',panthers:'car',bears:'chi',bengals:'cin',browns:'cle',cowboys:'dal',broncos:'den',lions:'det',packers:'gb',texans:'hou',colts:'ind',jaguars:'jax',chiefs:'kc',raiders:'lv',chargers:'lac',rams:'lar',dolphins:'mia',vikings:'min',patriots:'ne',saints:'no',giants:'nyg',jets:'nyj',eagles:'phi',steelers:'pit','49ers':'sf',seahawks:'sea',buccaneers:'tb',titans:'ten',commanders:'wsh'};
 const nbaTeams={hawks:'atl',celtics:'bos',nets:'bkn',hornets:'cha',bulls:'chi',cavaliers:'cle',mavericks:'dal',nuggets:'den',pistons:'det',warriors:'gs',rockets:'hou',pacers:'ind',clippers:'lac',lakers:'lal',grizzlies:'mem',heat:'mia',bucks:'mil',timberwolves:'min',pelicans:'no',knicks:'ny',thunder:'okc',magic:'orl','76ers':'phi',suns:'phx',blazers:'por',kings:'sac',spurs:'sa',raptors:'tor',jazz:'utah',wizards:'wsh'};

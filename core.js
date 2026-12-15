@@ -20,6 +20,23 @@ export function formatDate(value) {
   const date = new Date(value + 'T12:00:00Z');
   return Number.isNaN(date.valueOf()) ? 'Date unknown' : date.toLocaleDateString('en-US', {month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
 }
+// NFL viewing weeks roll over Tuesday at 6 AM Eastern, after Monday Night
+// Football (including late finishes). Use the league time zone, not device UTC.
+const nflEasternDay = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
+export function nflViewingWeek(stamp=Date.now()) {
+ const time=typeof stamp==='number'?stamp:Date.parse(stamp);
+ if(!Number.isFinite(time))return null;
+ const p=Object.fromEntries(nflEasternDay.formatToParts(new Date(time-6*3600000)).map(({type,value})=>[type,value]));
+ const day=new Date(Date.UTC(Number(p.year),Number(p.month)-1,Number(p.day)));
+ day.setUTCDate(day.getUTCDate()-(day.getUTCDay()+5)%7);
+ return day.toISOString().slice(0,10);
+}
+export function isNflScheduleVisible(event,now=Date.now(),week=nflViewingWeek(now)) {
+ const start=Date.parse(event?.start);
+ if(!Number.isFinite(start)||!week)return false;
+ // Allow a live game to finish after the rollover, but bound stale live flags.
+ return start>=now||event.nflGameState==='in'&&now-start<24*3600000||nflViewingWeek(start)>=week;
+}
 export const today = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 export function isStandup(item) {
   const keywords = item.keywords?.keywords || item.keywords?.results || [];
@@ -609,3 +626,4 @@ export function trendingIndicators(item,date=today()){
  if(item.trendDate!==date)return [];
  return ['day','week'].flatMap(period=>{const rank=item.trendRanks?.[period];return Number.isSafeInteger(rank)&&rank>0?[{kind:period,label:period==='day'?'Trending today':'Trending this week',rank}]:[];});
 }
+

@@ -1,3 +1,4 @@
+import {isNflScheduleVisible,nflViewingWeek} from '../core.js';
 import {applyOfficialNflCorrections} from '../lib/nfl-official-corrections.js';
 import {loadNflFeeds} from '../lib/nfl-feed-store.js';
 import {reconcileNflBroadcasts} from '../lib/nfl-broadcast-reconcile.js';
@@ -97,7 +98,7 @@ export async function collectSportsSchedule(){
  const nflTask=(async()=>{try{
  const fetchScoreboard=async params=>{const url=new URL('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard');for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);const response=await fetch(url,{signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('NFL schedule unavailable');const data=await response.json();if(!Array.isArray(data.events))throw Error('Invalid NFL schedule');return data;};
  const current=await fetchScoreboard({});
- const now=Date.now(),end=now+14*86400000;
+ const now=Date.now(),end=now+14*86400000,viewingWeek=nflViewingWeek(now);
  const league=current.leagues?.[0];
  const season=league?.season?.year||current.season?.year;
  const calendar=(league?.calendar||[]).flatMap(phase=>(phase.entries||[]).map(entry=>({...entry,phase:phase.value})));
@@ -118,7 +119,10 @@ export async function collectSportsSchedule(){
  const c=event.competitions?.[0],home=c?.competitors?.find(t=>t.homeAway==='home')?.team,away=c?.competitors?.find(t=>t.homeAway==='away')?.team;
  const id=String(event.id||''),start=Date.parse(c?.date||event.date);
  if(!home?.displayName||!away?.displayName||!Number.isFinite(start)||!/^\d+$/.test(id)||/cancel|postpon/i.test(c?.status?.type?.name||''))continue;
- const base={id:'nfl-'+id,espnEventId:id,title:home.displayName+' vs '+away.displayName,league:'NFL',region:'US',start:new Date(start).toISOString(),source:'https://www.espn.com/nfl/game/_/gameId/'+id,broadcastSource:'ESPN'};
+ const gameType=c?.status?.type||event.status?.type;
+ const nflGameState=gameType?.completed===true?'post':['pre','in','post'].includes(gameType?.state)?gameType.state:undefined;
+ const base={id:'nfl-'+id,espnEventId:id,title:home.displayName+' vs '+away.displayName,league:'NFL',region:'US',start:new Date(start).toISOString(),...(nflGameState&&{nflGameState}),source:'https://www.espn.com/nfl/game/_/gameId/'+id,broadcastSource:'ESPN'};
+ if(!isNflScheduleVisible(base,now,viewingWeek))continue;
  const geo=(c.geoBroadcasts||[]).filter(x=>!x.region||String(x.region).toLowerCase()==='us');
  const names=[...new Set([...(c.broadcast?[c.broadcast]:[]),...(c.broadcasts||[]).flatMap(x=>x.names||[]),...geo.map(x=>x.media?.shortName)].filter(n=>typeof n==='string'&&n.trim()))];
  const mapped=names.flatMap(network=>{const n=network.trim();const upper=n.toUpperCase();
